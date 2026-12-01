@@ -3,8 +3,8 @@
  "property": "Alpstay - Chalet Hotel Hartmann - Adults Only",
  "property_id": "22222222-2222-4222-8222-222222222222",
  "source": "La Scatola",
- "generated": "2026-12-01T05:52:19Z",
- "data_as_of": "2026-12-01T05:45:06.027+00:00",
+ "generated": "2026-12-01T06:52:15Z",
+ "data_as_of": "2026-12-01T06:45:03.457+00:00",
  "days": {
   "2026-12-01": {
    "camere": 1,
@@ -14,9 +14,9 @@
    "enc": {
     "alg": "AES-GCM/PBKDF2-SHA256",
     "iter": 250000,
-    "salt": "e0agpShINm+qtHBiEmScpw==",
-    "iv": "oEUQd3sztiy3fJxW",
-    "ct": "YGmjvxh/YXvEF4+bVOQW+nwppk8j7/7YXdJifU/tlRgJCiYJcgGyW2+jS16sb1hpZGPhtwm28jwU2XDfMuw2TIuJxkf5zlvOWqrIcgaUUVhCY7o6ci7KNZOiJiLBmrjJP0KOLWcW0ptIPSSMf/o74OryyrtF0xbIdVQStQ+iuI/Nt4W2/DgjCpGBr1Z2/tLM+t94fAYcDsKbL3KGUaAadz9BDx/Q9ou0AymobFVCsC2qwYObrEFqXGiV9NZuhYfbcoeyaCnHzIoLcx0eVA=="
+    "salt": "dpGDWH+6+TY1Q9jCURw9Rg==",
+    "iv": "Szk1Vc7JjoJlxzFm",
+    "ct": "wXZzDiRjeIOhQXLur0lqNaRFpH1p3D8panylWWc+3NIQMss4z3Jb1wfhUg7UAtgwFliNyDfPPrVmYZDzpmYJTrEnCOjaBvYdy+U1AAOctFFomaqvvUYOcsDZ7uns4iM7LTJzXQajz5cH6I9QykrJxH427Q6LwdG64Uc0PmH4Rxt66ZI1Pxjhnm+SI34gNKrVZPlSk9z+eDivnLSGNC7qk5fosrjl+rsyXSzMQ07Xn4vgtlsfW7OIf0FZC/8ZfbLITB08VLLBz339L1JUlg=="
    }
   },
   "2026-12-02": {
@@ -27,9 +27,9 @@
    "enc": {
     "alg": "AES-GCM/PBKDF2-SHA256",
     "iter": 250000,
-    "salt": "VA6fjuC07Sp7sCKdy9N2EA==",
-    "iv": "+mcXDgHBQknIgsSC",
-    "ct": "Fpe6LxqPiLmRawFWTn9taH0YGOiLGEGLii2VDNYcj2ccnriUCRu3xgGC29RhQK4b2s3UeOSLWZpOQGgJnWJDI5DUbnP3Em/LSsSTXZrZ/1aDj+RCIadjy6VAaKUMxo7sddWV+11xsuvuEH+0J57Ot59e1SVnY0F0tUBI2aSyeIZKzP8UiL7l3FruvcGrXoTghYCOYN0o3hglk4X39SsCwsYUzsMX0JVSH2SgSb4qc7MhbfCWgDR1VZKX8FrtD9PGrqTafjdSM92n0sF6fxGjpbnYIO78a582VYlHmekpMSUEcPRw0CAGXmcnNu34d0eynN/OAaFH0kNxZEMGJMXaKLxkw7OYqFDd9K/UTcZqvn2itcFBm7ilMW2aYOpMidumW6tYFw5/dGQhzzpfuZ/E+Kn2RkH1TsCqLQoPjCSsIF5K738s+nk+asrXsTrEZRgWBHiTbMOYuitsxEZvOzb6nw+5G15naoXtzT3N0m9s6eXXBBDUbtq6aRNNdfEdMA=="
+    "salt": "lzBA7r6AmnTccLfuzM6E6A==",
+    "iv": "CE8mXHbT7nqMI9fC",
+    "ct": "0ThgnjS05xEcnXAFrZCDQdKENpUx2VGmRMfVXgf6BvsBQLFkZoHOnoSeM/3c3dPZ3+XCfJLBXKd+it48Lo4mSUKvjS6IqNcF7Jd6FlzcYtM8NK99aLSey5dqNoze8uc1xdQ5m0fh1BxVQBtjISiG42+Urb/DmZW+eZaQJ/UYiLjfsWlZJh1A2k3rlW43BJEaq6D8+Z4PCWi9/X8dgCA2AHhFEvcyB1xssPsEUcwvRRSdTvxL+lzGV4t0B8bCW6gPvBbgVJPBaTkg/jJFjZIirWwmvSsV6LJIRY6lIVPWZyl/iaDrgnlhqLm8zNq1HaahadqI3wq3mUd8f1yLuOfuJyJRudAlr2ohPoMrqZXn0U0/wKpngCEs512OiGT+pR/PP2JevMGUOZrJb8idGU9b2n37jpu7oB/Y76sbSohZgQKngqIs5nR21PqLob7qVLfUd7cDFfw0rP9iffxg4xpRZkftnoRt2FbNTtBucLy/qzAK4xF0+OSC/DvOLLbypw=="
    }
   }
  }
