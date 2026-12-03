@@ -154,11 +154,20 @@ ok((await guestRide('16:00', 'ritorno', 'seceda', 2)).rows[0].j.status === 'rich
 await expectError(guestRide('16:00', 'ritorno', 'monte-pana', 2), 'non_valida:orario_occupato', 'stessa ora da un altro impianto: rifiutata');
 await expectError(guestRide('16:10', 'ritorno', 'seceda', 2), 'non_valida:orario_occupato', 'stesso impianto 10 minuti dopo: rifiutata (si viaggia insieme alle 16:00)');
 await expectError(guestRide('15:50', 'andata', 'alpe-di-siusi', 2), 'non_valida:orario_occupato', 'andata dall’hotel 10 minuti prima: rifiutata');
-ok((await guestRide('16:00', 'ritorno', 'seceda', 3)).rows[0].j.status === 'richiesta', 'stesso viaggio (ora e impianto): un’altra prenotazione si aggiunge');
-await expectError(guestRide('16:00', 'ritorno', 'seceda', 4), 'non_valida:posti_esauriti', 'stesso viaggio oltre gli 8 posti: rifiutata');
+// Ritorno già prenotato: altre persone sullo stesso viaggio le aggiunge solo la reception, al massimo 8 in tutto.
+await expectError(guestRide('16:00', 'ritorno', 'seceda', 3), 'non_valida:orario_occupato', 'ritorno già prenotato: l’ospite non si aggiunge (solo la reception)');
+const recJoin = (persons) => one('authenticated', DEV_R, `select * from public.shuttle_reception_create_ride('107', null, null, $1::date, '16:00', 'ritorno', 'seceda', $2, null)`, [tomorrow, persons]);
+ok((await recJoin(3)).status === 'richiesta', 'la reception aggiunge persone allo stesso ritorno');
+await expectError(recJoin(4), 'non_valida:Viaggio pieno', 'stesso viaggio oltre gli 8 posti: rifiutato anche alla reception');
+ok((await recJoin(3)).status === 'richiesta', 'la reception arriva a 8 persone sullo stesso ritorno');
+await expectError(recJoin(1), 'non_valida:Viaggio pieno', 'nona persona sul ritorno: rifiutata');
 ok((await guestRide('16:20', 'ritorno', 'monte-pana', 2)).rows[0].j.status === 'richiesta', 'altro impianto a 20 minuti di distanza: ammessa');
+// All'andata (dall'hotel) l'ospite si aggiunge ancora a un viaggio già previsto.
+ok((await one('authenticated', DEV_R, `select * from public.shuttle_reception_create_ride('108', null, null, $1::date, '14:30', 'andata', 'seceda', 2, null)`, [tomorrow])).status === 'richiesta', 'andata della reception alle 14:30');
+ok((await guestRide('14:30', 'andata', 'alpe-di-siusi', 1)).rows[0].j.status === 'richiesta', 'andata: l’ospite si aggiunge al viaggio dall’hotel');
 const busy = (await one('anon', null, `select public.shuttle_guest_busy($1::uuid, $2::date) j`, [login.token, tomorrow])).j;
-ok(JSON.stringify(busy) === JSON.stringify([{ time: '16:00', pickup: 'seceda', persons: 5 }, { time: '16:20', pickup: 'monte-pana', persons: 2 }]), `viaggi del giorno per l’ospite, senza camere: ${JSON.stringify(busy)}`);
+ok(JSON.stringify(busy) === JSON.stringify([{ time: '14:30', pickup: 'hotel', persons: 3 }, { time: '16:00', pickup: 'riservato:seceda', persons: 8 }, { time: '16:20', pickup: 'riservato:monte-pana', persons: 2 }]), `viaggi del giorno per l’ospite, senza camere (ritorni riservati): ${JSON.stringify(busy)}`);
+await expectError(as('authenticated', DEV_R, `select * from public.shuttle_save_settings('{"seats":9}'::jsonb)`), 'non_valida:I posti sul mezzo vanno da 1 a 8', 'posti sul mezzo: al massimo 8');
 const forced = await one('authenticated', DEV_R, `select * from public.shuttle_reception_create_ride('103', null, null, $1::date, '16:05', 'ritorno', 'col-raiser', 2, null)`, [tomorrow]);
 ok(forced.status === 'richiesta', 'la reception può inserire anche un viaggio in conflitto (decide lei, la pagina avvisa)');
 await as('authenticated', DEV_R, `select * from public.shuttle_save_settings('{"pickupGapMinutes":0}'::jsonb)`);

@@ -35,6 +35,9 @@ Pagina: `https://alpstay.github.io/ShuttleHartmann/` (GitHub Pages, file unico `
    **Il mezzo è uno solo**: se all'orario scelto la navetta è già impegnata (un altro impianto, o un altro
    orario a meno di 20 minuti) l'orario è bloccato e compaiono gli orari liberi più vicini, compreso il
    viaggio già previsto dallo stesso punto («con altri ospiti»). Il controllo si ripete sul server.
+   **Ritorni** (impianto → hotel): a un ritorno già prenotato l'ospite non si aggiunge, per lui quell'orario
+   è occupato; altre persone sullo stesso viaggio le aggiunge solo la reception con *Nuova corsa* (stesso
+   giorno, ora e impianto). In ogni viaggio al massimo 8 persone, anche per la reception (controllo sul server).
 3. **Autista** (telefono, grafica ad alto contrasto: verde, schede crema, caratteri pieni, un colore per
    impianto) tocca «Inizia il turno» (suono degli avvisi e schermo sempre acceso) e vede **un elenco per
    orario**: ogni viaggio con orario, punto di ritiro colorato, camere con il **nome dell'ospite** («105 Meyer S.»)
@@ -136,7 +139,7 @@ GitHub Pages  index.html ◀── reception (password presenze, rilettura ogni 
 - **Camere**: elenco delle camere (numero come in Slope), aggiungi o togli.
 - **Impianti**: nome, località, attivo o no. Le modifiche arrivano agli ospiti al successivo
   aggiornamento della pagina (e comunque all'apertura di «Prenota una corsa») e all'autista entro un minuto.
-- **Servizio**: posti sul mezzo, attesa massima, anticipo minimo, **tempo tra due viaggi del mezzo**
+- **Servizio**: posti sul mezzo (da 1 a 8), attesa massima, anticipo minimo, **tempo tra due viaggi del mezzo**
   (20 minuti; 0 = nessun controllo), prima e ultima corsa.
 - **Ospiti**: telefono dell'hotel (+39 0471 774440) per il pulsante *Telefona in hotel* nelle informazioni,
   taxi fuori orario (Taxi Fleur) e anteprima delle condizioni in IT/DE/EN.

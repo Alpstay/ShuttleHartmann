@@ -24,7 +24,7 @@ create table if not exists public.shuttle_settings (
   rooms            jsonb not null default '["101","102","103","105","107","108","119","121","122"]'::jsonb,
   guest_access     text not null default 'camere_occupate' check (guest_access in ('camere_occupate', 'tutte_le_camere')),
   destinations     jsonb not null,
-  seats            int  not null default 8  check (seats between 1 and 60),
+  seats            int  not null default 8  check (seats between 1 and 8),
   wait_minutes     int  not null default 5  check (wait_minutes between 1 and 30),
   service_start    time not null default '08:00',
   service_end      time not null default '17:30',
@@ -45,6 +45,10 @@ alter table public.shuttle_settings
   -- Taxi proposto all'ospite fuori orario.
   add column if not exists taxi_name  text not null default 'Taxi Fleur',
   add column if not exists taxi_phone text not null default '+39 335 63 45 264';
+-- Posti sul mezzo: al massimo 8 (dal 03/12/2026; prima fino a 60).
+update public.shuttle_settings set seats = 8 where seats > 8;
+alter table public.shuttle_settings drop constraint if exists shuttle_settings_seats_check;
+alter table public.shuttle_settings add constraint shuttle_settings_seats_check check (seats between 1 and 8);
 
 insert into public.shuttle_settings (id, destinations)
 values (1, '[
@@ -327,9 +331,12 @@ $$;
 
 -- Il mezzo è uno solo (stesse regole di checkTrip() in src/domain/rules.ts): un viaggio = stessa data,
 -- stesso orario, stesso punto di ritiro (hotel all'andata, impianto al ritorno) e accoglie più camere fino
--- ai posti; due viaggi diversi devono stare ad almeno pickup_gap_minutes di distanza.
+-- ai posti (mai più di 8); due viaggi diversi devono stare ad almeno pickup_gap_minutes di distanza.
+-- Ritorno già prenotato (impianto → hotel): solo la reception aggiunge altre persone allo stesso viaggio
+-- (decisione del 03/12/2026); per l'ospite quell'orario è occupato.
+drop function if exists public.shuttle_trip_problem(date, time, text, text, int);
 create or replace function public.shuttle_trip_problem(
-  p_date date, p_time time, p_direction text, p_destination text, p_persons int
+  p_date date, p_time time, p_direction text, p_destination text, p_persons int, p_actor text
 )
 returns text
 language plpgsql stable
@@ -346,7 +353,10 @@ begin
    where r.service_date = p_date and r.ride_time = p_time
      and r.status in ('richiesta', 'confermata', 'sul_posto')
      and (case when r.direction = 'andata' then 'hotel' else r.destination_id end) = pick;
-  if same > 0 and same + p_persons > s.seats then
+  if same > 0 and p_actor = 'ospite' and p_direction = 'ritorno' then
+    return 'orario_occupato';
+  end if;
+  if same > 0 and same + p_persons > least(s.seats, 8) then
     return 'posti_esauriti';
   end if;
   if s.pickup_gap_minutes > 0 and exists (
@@ -439,6 +449,9 @@ begin
   perform public.shuttle_require_staff(array['reception']);
   if p ? 'rooms' and (jsonb_typeof(p -> 'rooms') <> 'array' or jsonb_array_length(p -> 'rooms') = 0) then
     raise exception 'non_valida:Indica almeno una camera.' using errcode = 'P0001';
+  end if;
+  if p ? 'seats' and coalesce((p ->> 'seats')::int, 0) not between 1 and 8 then
+    raise exception 'non_valida:I posti sul mezzo vanno da 1 a 8.' using errcode = 'P0001';
   end if;
   update public.shuttle_settings set
     rooms            = coalesce((select jsonb_agg(distinct trim(r)) from jsonb_array_elements_text(p -> 'rooms') r
@@ -747,6 +760,13 @@ begin
   if cardinality(probs) > 0 then
     raise exception 'non_valida:%', array_to_string(probs, ',') using errcode = 'P0001';
   end if;
+  -- La reception può aggiungere persone a un viaggio già previsto (anche a un ritorno) e può inserire una
+  -- corsa vicina a un altro viaggio (per esempio con un taxi), ma nello stesso viaggio mai più di 8 posti.
+  perform pg_advisory_xact_lock(hashtext('shuttle_trip_' || p_date::text));
+  if public.shuttle_trip_problem(p_date, p_time, p_direction, p_destination, p_persons, 'reception') = 'posti_esauriti' then
+    raise exception 'non_valida:Viaggio pieno. Con queste persone si superano i posti del mezzo (al massimo %).',
+      (select least(seats, 8) from public.shuttle_settings where id = 1) using errcode = 'P0001';
+  end if;
   insert into public.shuttle_rides (stay_id, room, reservation_id, service_date, ride_time, direction,
                                     destination_id, destination_name, persons, note, created_by)
   values (p_stay_id, trim(p_room), p_reservation_id, p_date, p_time, p_direction,
@@ -1012,6 +1032,9 @@ end
 $$;
 
 -- Viaggi già prenotati in una data, senza camere: l'ospite sceglie un orario libero.
+-- I ritorni hanno un punto di ritiro «riservato:…»: per la pagina dell'ospite non coincide mai con il suo,
+-- quindi quell'orario risulta occupato e non viene proposto come viaggio da condividere (al ritorno
+-- aggiunge persone solo la reception).
 create or replace function public.shuttle_guest_busy(p_token uuid, p_date date)
 returns json
 language plpgsql security definer
@@ -1023,7 +1046,7 @@ begin
     select json_agg(json_build_object('time', to_char(t.ride_time, 'HH24:MI'), 'pickup', t.pickup, 'persons', t.persons)
                     order by t.ride_time, t.pickup)
       from (select r.ride_time,
-                   case when r.direction = 'andata' then 'hotel' else r.destination_id end as pickup,
+                   case when r.direction = 'andata' then 'hotel' else 'riservato:' || r.destination_id end as pickup,
                    sum(r.persons)::int as persons
               from public.shuttle_rides r
              where r.service_date = p_date and r.status in ('richiesta', 'confermata', 'sul_posto')
@@ -1063,7 +1086,7 @@ begin
   end if;
   -- Un ospite alla volta per giorno: due prenotazioni contemporanee non possono superare il controllo insieme.
   perform pg_advisory_xact_lock(hashtext('shuttle_trip_' || p_date::text));
-  trip := public.shuttle_trip_problem(p_date, p_time, p_direction, p_destination, p_persons);
+  trip := public.shuttle_trip_problem(p_date, p_time, p_direction, p_destination, p_persons, 'ospite');
   if trip is not null then
     raise exception 'non_valida:%', trip using errcode = 'P0001';
   end if;
