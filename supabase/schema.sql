@@ -63,8 +63,9 @@ values (1, '[
 ]'::jsonb)
 on conflict (id) do nothing;
 
--- PIN dello staff, salvati solo come hash con sale: uno per la reception e uno per ogni autista
--- (slot 1–3: «Autista 1», «Autista 2», «Autista 3»). Tutti di 4 cifre e tutti diversi tra loro.
+-- PIN dello staff, salvati solo come hash con sale. Ogni ruolo può avere più PIN (uno per persona:
+-- slot 1, 2, 3… con un nome facoltativo, es. «Anna» o «Autista Mario»), gestiti dalla reception.
+-- Tutti di 4 cifre e tutti diversi tra loro: il PIN dice chi entra.
 create table if not exists public.shuttle_access (
   role       text not null check (role in ('reception', 'autista')),
   slot       smallint not null default 1,
@@ -87,12 +88,12 @@ begin
   end if;
 end
 $$;
+alter table public.shuttle_access add column if not exists label text;
 alter table public.shuttle_access drop constraint if exists shuttle_access_slot_check;
-alter table public.shuttle_access add constraint shuttle_access_slot_check
-  check ((role = 'reception' and slot = 1) or (role = 'autista' and slot between 1 and 3));
+alter table public.shuttle_access add constraint shuttle_access_slot_check check (slot between 1 and 20);
 
 -- Dispositivi collegati: utente (anonimo) di Supabase Auth che ha inserito un PIN valido.
--- slot = quale autista (1–3); per la reception sempre 1.
+-- slot = con quale PIN del ruolo è entrato (Reception 1, Autista 2…).
 create table if not exists public.shuttle_staff (
   user_id    uuid primary key references auth.users (id) on delete cascade,
   role       text not null check (role in ('reception', 'autista')),
@@ -400,14 +401,14 @@ begin
   if p_role not in ('reception', 'autista') or coalesce(p_pin, '') !~ '^\d{4}$' then
     raise exception 'non_valida:Il PIN deve avere 4 cifre.' using errcode = 'P0001';
   end if;
-  if (p_role = 'reception' and p_slot is distinct from 1) or (p_role = 'autista' and coalesce(p_slot, 0) not between 1 and 3) then
-    raise exception 'non_valida:Gli autisti sono tre: Autista 1, 2 o 3.' using errcode = 'P0001';
+  if coalesce(p_slot, 0) not between 1 and 20 then
+    raise exception 'non_valida:Al massimo 20 PIN per ruolo.' using errcode = 'P0001';
   end if;
-  -- Il PIN decide chi entra: deve essere diverso da quello della reception e da quello degli altri autisti.
+  -- Il PIN decide chi entra: deve essere diverso da tutti gli altri PIN (reception e autisti).
   if exists (select 1 from public.shuttle_access a
               where not (a.role = p_role and a.slot = p_slot)
                 and a.pin_hash = public.shuttle_pin_hash(a.pin_salt, p_pin)) then
-    raise exception 'non_valida:Ogni PIN deve essere diverso: reception e ogni autista hanno il proprio.' using errcode = 'P0001';
+    raise exception 'non_valida:Ogni PIN deve essere diverso: questo è già usato da un altro.' using errcode = 'P0001';
   end if;
   insert into public.shuttle_access (role, slot, pin_salt, pin_hash, pin_digits, updated_at)
   values (p_role, p_slot, salt, public.shuttle_pin_hash(salt, p_pin), 4, now())
@@ -502,20 +503,84 @@ begin
 end
 $$;
 
--- Solo reception: toglie il PIN dell'Autista 2 o 3 (chi non lavora più) e scollega i suoi dispositivi.
--- L'Autista 1 resta sempre, così il mezzo ha almeno un PIN.
-create or replace function public.shuttle_remove_pin(p_slot int)
+-- Gestione dei PIN dalla reception (pagina «PIN dello staff»): elenco, aggiunta, modifica, cancellazione.
+drop function if exists public.shuttle_remove_pin(int);
+
+-- Elenco dei PIN, senza hash: ruolo, numero, nome, dispositivi collegati, se è il PIN di chi guarda.
+create or replace function public.shuttle_pins_list()
+returns json
+language plpgsql security definer
+set search_path = public, pg_temp
+as $$
+begin
+  perform public.shuttle_require_staff(array['reception']);
+  return coalesce((
+    select json_agg(json_build_object(
+             'role', a.role, 'slot', a.slot, 'label', a.label, 'updatedAt', a.updated_at,
+             'devices', (select count(*)::int from public.shuttle_staff s where s.role = a.role and s.slot = a.slot),
+             'mine', exists (select 1 from public.shuttle_staff s
+                              where s.user_id = auth.uid() and s.role = a.role and s.slot = a.slot))
+           order by a.role desc, a.slot)
+      from public.shuttle_access a
+  ), '[]'::json);
+end
+$$;
+
+-- Aggiunge (p_slot null) o modifica un PIN. In modifica, p_pin vuoto cambia solo il nome; un PIN nuovo
+-- scollega i dispositivi entrati con quello vecchio (non chi sta modificando). Restituisce {role, slot}.
+create or replace function public.shuttle_pin_save(p_role text, p_slot int, p_pin text, p_label text)
+returns json
+language plpgsql security definer
+set search_path = public, pg_temp
+as $$
+declare
+  s int := p_slot;
+  nome text := nullif(left(trim(coalesce(p_label, '')), 40), '');
+begin
+  perform public.shuttle_require_staff(array['reception']);
+  if p_role not in ('reception', 'autista') then
+    raise exception 'non_valida:Ruolo non valido.' using errcode = 'P0001';
+  end if;
+  if s is null then
+    if coalesce(p_pin, '') = '' then
+      raise exception 'non_valida:Il PIN deve avere 4 cifre.' using errcode = 'P0001';
+    end if;
+    perform pg_advisory_xact_lock(hashtext('shuttle_pin_' || p_role));
+    select coalesce(min(g), 0) into s from generate_series(1, 20) g
+     where not exists (select 1 from public.shuttle_access a where a.role = p_role and a.slot = g);
+    if s = 0 then
+      raise exception 'non_valida:Al massimo 20 PIN per ruolo.' using errcode = 'P0001';
+    end if;
+  elsif not exists (select 1 from public.shuttle_access a where a.role = p_role and a.slot = s) then
+    raise exception 'non_valida:PIN non trovato.' using errcode = 'P0001';
+  end if;
+  if coalesce(p_pin, '') <> '' then
+    perform public.shuttle_store_pin(p_role, p_pin, s);
+    delete from public.shuttle_staff where role = p_role and slot = s and user_id <> auth.uid();
+  end if;
+  update public.shuttle_access set label = nome where role = p_role and slot = s;
+  return json_build_object('role', p_role, 'slot', s);
+end
+$$;
+
+-- Cancella un PIN e scollega i suoi dispositivi. Resta sempre almeno un PIN della reception, e non si
+-- cancella il PIN con cui si è entrati (si resterebbe chiusi fuori).
+create or replace function public.shuttle_pin_delete(p_role text, p_slot int)
 returns void
 language plpgsql security definer
 set search_path = public, pg_temp
 as $$
 begin
   perform public.shuttle_require_staff(array['reception']);
-  if coalesce(p_slot, 0) not between 2 and 3 then
-    raise exception 'non_valida:Si può togliere solo il PIN dell’Autista 2 o 3.' using errcode = 'P0001';
+  if exists (select 1 from public.shuttle_staff s
+              where s.user_id = auth.uid() and s.role = p_role and s.slot = p_slot) then
+    raise exception 'non_valida:Non puoi cancellare il PIN con cui sei entrato.' using errcode = 'P0001';
   end if;
-  delete from public.shuttle_access where role = 'autista' and slot = p_slot;
-  delete from public.shuttle_staff where role = 'autista' and slot = p_slot;
+  if p_role = 'reception' and (select count(*) from public.shuttle_access where role = 'reception') <= 1 then
+    raise exception 'non_valida:Serve almeno un PIN della reception.' using errcode = 'P0001';
+  end if;
+  delete from public.shuttle_access where role = p_role and slot = p_slot;
+  delete from public.shuttle_staff where role = p_role and slot = p_slot;
 end
 $$;
 
@@ -561,7 +626,8 @@ begin
   delete from public.shuttle_pin_failures where user_id = uid;
   insert into public.shuttle_staff (user_id, role, slot, created_at) values (uid, r, s, now())
   on conflict (user_id) do update set role = excluded.role, slot = excluded.slot, created_at = now();
-  return json_build_object('role', r, 'slot', s);
+  return json_build_object('role', r, 'slot', s,
+                           'label', (select label from public.shuttle_access where role = r and slot = s));
 end
 $$;
 
@@ -615,18 +681,18 @@ set search_path = public, pg_temp
 as $$
 begin
   perform public.shuttle_require_staff(array['reception']);
-  -- Un elemento per ruolo (totale dei dispositivi) con il dettaglio per slot: reception 1, autisti 1–3.
+  -- Un elemento per ruolo (totale dei dispositivi) con il dettaglio per ogni PIN del ruolo.
   -- pinDigits resta null: tutti i PIN hanno 4 cifre (campo delle versioni precedenti della pagina).
   return (
     select json_agg(json_build_object(
              'role', r.role, 'count', coalesce(c.n, 0), 'lastLoginAt', c.last, 'pinDigits', null,
-             'slots', (select json_agg(json_build_object('slot', g.slot, 'pinSet', a.role is not null,
+             'slots', (select json_agg(json_build_object('slot', a.slot, 'label', a.label, 'pinSet', true,
                                                          'count', coalesce(cs.n, 0), 'lastLoginAt', cs.last)
-                                       order by g.slot)
-                         from generate_series(1, case when r.role = 'autista' then 3 else 1 end) g(slot)
-                         left join public.shuttle_access a on a.role = r.role and a.slot = g.slot
+                                       order by a.slot)
+                         from public.shuttle_access a
                          left join (select slot, count(*)::int n, max(created_at) last from public.shuttle_staff
-                                     where role = r.role group by slot) cs on cs.slot = g.slot))
+                                     where role = r.role group by slot) cs on cs.slot = a.slot
+                        where a.role = r.role))
            order by r.role desc)
       from (values ('reception'), ('autista')) r(role)
       left join (select role, count(*)::int n, max(created_at) last from public.shuttle_staff group by role) c on c.role = r.role
@@ -1134,7 +1200,8 @@ declare
                             'shuttle_guest_busy', 'shuttle_guest_create_ride', 'shuttle_guest_cancel_ride'];
   staff_fns text[] := array['shuttle_role', 'shuttle_save_settings', 'shuttle_enable_room', 'shuttle_sync_rooms',
                             'shuttle_revoke_stay', 'shuttle_staff_login', 'shuttle_staff_logout', 'shuttle_set_pin',
-                            'shuttle_staff_devices', 'shuttle_disconnect', 'shuttle_remove_pin',
+                            'shuttle_staff_devices', 'shuttle_disconnect',
+                            'shuttle_pins_list', 'shuttle_pin_save', 'shuttle_pin_delete',
                             'shuttle_pin_failures_info', 'shuttle_clear_pin_failures',
                             'shuttle_reception_create_ride', 'shuttle_cancel_ride', 'shuttle_set_charge',
                             'shuttle_driver_message', 'shuttle_driver_done', 'shuttle_driver_no_show'];
@@ -1185,5 +1252,5 @@ $$;
 --   delete from public.shuttle_access where role = 'autista' and slot = 3;
 --   delete from public.shuttle_staff  where role = 'autista' and slot = 3;
 -- Poi in Authentication → Sign In / Providers attivare «Allow anonymous sign-ins».
--- I PIN si cambiano anche dalla reception: Impostazioni → Accessi.
+-- I PIN si gestiscono anche dalla reception: Impostazioni → Accessi → «Gestisci i PIN» (pagina pin/).
 -- ---------------------------------------------------------------------------

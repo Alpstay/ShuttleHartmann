@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src https://iybcsjltfnagvfqfierz.supabase.co; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'" />
+    <title>Shuttle · PIN dello staff</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=Belleza&family=Lato:wght@400;700;900&display=swap" rel="stylesheet" />
+    <!--
+      Gestione dei PIN dello staff (solo reception): aggiungi, modifica, cancella. Pagina a sé, senza
+      programmi da costruire: parla con Supabase solo tramite le funzioni shuttle_pins_list,
+      shuttle_pin_save e shuttle_pin_delete, che sul server controllano che chi chiama sia la reception.
+      Usa la sessione della reception già aperta in questo browser (solo lettura); altrimenti chiede il PIN.
+    -->
+    <style>
+      :root {
+        --bg: #ffffff; --surface: #f7f5f0; --surface-2: #efeae0; --line: #e2dbcd; --fg: #16130f; --muted: #6a6257;
+        --gold: #8a682c; --gold-strong: #6e521f; --gold-soft: #f4ecdb; --on-gold: #ffffff;
+        --ok: #1d7448; --ok-soft: #e2f2e8; --bad: #b0281f; --bad-soft: #fbe4e1; --focus: #1f5c9e;
+        color-scheme: light;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme="light"]) {
+          --bg: #12110f; --surface: #1c1a17; --surface-2: #26231f; --line: #3a352e; --fg: #f2eee6; --muted: #b0a797;
+          --gold: #d2ae68; --gold-strong: #e3c27f; --gold-soft: #2e2618; --on-gold: #1a1408;
+          --ok: #6cc896; --ok-soft: #173225; --bad: #f08a80; --bad-soft: #3d1a17; --focus: #8db9ee;
+          color-scheme: dark;
+        }
+      }
+      :root[data-theme="dark"] {
+        --bg: #12110f; --surface: #1c1a17; --surface-2: #26231f; --line: #3a352e; --fg: #f2eee6; --muted: #b0a797;
+        --gold: #d2ae68; --gold-strong: #e3c27f; --gold-soft: #2e2618; --on-gold: #1a1408;
+        --ok: #6cc896; --ok-soft: #173225; --bad: #f08a80; --bad-soft: #3d1a17; --focus: #8db9ee;
+        color-scheme: dark;
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; background: var(--bg); color: var(--fg); }
+      body { font-family: 'Lato', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 16px; line-height: 1.4; }
+      main { max-width: 36rem; margin: 0 auto; padding: 16px 16px 40px; display: flex; flex-direction: column; gap: 20px; }
+      header { display: flex; align-items: center; gap: 12px; }
+      .logo { width: 56px; height: auto; color: var(--fg); flex: none; }
+      .eyebrow { margin: 0; font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+      h1 { margin: 0; font-family: 'Belleza', 'Lato', sans-serif; font-weight: 400; font-size: 24px; color: var(--gold); line-height: 1.1; }
+      h2 { margin: 0; font-family: 'Belleza', 'Lato', sans-serif; font-weight: 400; font-size: 22px; }
+      .back { margin-left: auto; align-self: flex-start; color: var(--gold); font-weight: 700; text-decoration: none; padding: 10px 4px; white-space: nowrap; }
+      .back:hover { text-decoration: underline; }
+      p { margin: 0; }
+      .muted { color: var(--muted); font-size: 14px; }
+      section { display: flex; flex-direction: column; gap: 10px; }
+      .list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+      .card { border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 10px; background: var(--bg); }
+      .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+      .name { font-weight: 900; font-size: 17px; }
+      .who { flex: 1; min-width: 12rem; display: flex; flex-direction: column; gap: 2px; }
+      .btns { display: flex; gap: 8px; }
+      .dots { letter-spacing: .2em; color: var(--muted); font-weight: 900; }
+      .tag { border-radius: 999px; background: var(--gold-soft); color: var(--gold-strong); font-size: 12px; font-weight: 700; padding: 2px 8px; }
+      button { font: inherit; font-weight: 700; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); min-height: 44px; padding: 0 14px; cursor: pointer; }
+      button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+      button:disabled { opacity: .5; cursor: not-allowed; }
+      button.gold { background: var(--gold); border-color: var(--gold); color: var(--on-gold); }
+      button.danger { background: var(--bad); border-color: var(--bad); color: #fff; }
+      button.ghost { background: transparent; }
+      button.add { border-style: dashed; background: transparent; color: var(--gold); width: 100%; min-height: 48px; }
+      form { display: flex; flex-direction: column; gap: 10px; }
+      .fields { display: grid; grid-template-columns: 1fr; gap: 10px; }
+      @media (min-width: 480px) { .fields { grid-template-columns: 1fr 9rem; } }
+      label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 700; color: var(--muted); }
+      input { font: inherit; font-size: 17px; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; min-height: 48px; padding: 0 12px; width: 100%; }
+      input.pin { font-size: 24px; font-weight: 900; letter-spacing: .4em; text-align: center; font-variant-numeric: tabular-nums; }
+      .actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+      .msg { border-radius: 12px; padding: 10px 12px; font-size: 15px; }
+      .msg.ok { background: var(--ok-soft); color: var(--ok); }
+      .msg.bad { background: var(--bad-soft); color: var(--bad); font-weight: 700; }
+      .login { border: 1px solid var(--line); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 12px; background: var(--surface); }
+      .hidden { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="62 21 318 207" class="logo" aria-hidden="true" focusable="false"><defs><linearGradient id="oro" gradientUnits="userSpaceOnUse" x1="0" y1="25" x2="0" y2="156.5"><stop offset="0" stop-color="#B08E68"/><stop offset="0.11" stop-color="#B28C60"/><stop offset="0.27" stop-color="#BDA17F"/><stop offset="0.42" stop-color="#E9D2B6"/><stop offset="0.5" stop-color="#F1DBBC"/><stop offset="0.65" stop-color="#E4CEB3"/><stop offset="0.8" stop-color="#CCB298"/><stop offset="0.92" stop-color="#B79878"/><stop offset="1" stop-color="#B08C62"/></linearGradient></defs><g fill="url(#oro)"><rect x="154.0" y="74" width="8.5" height="82.5"/><rect x="185.4" y="49" width="8.5" height="107.5"/><rect x="216.8" y="25" width="8.5" height="131.5"/><rect x="248.2" y="49" width="8.5" height="107.5"/><rect x="279.6" y="74" width="8.5" height="82.5"/></g><path fill="currentColor" fill-rule="evenodd" d="M329.6 223.7l-.4 0 -4.6 0 -.7 -.1 -.5 -.3 -1.2 -2.3 -.4 -1.4 -.6 -1 -.4 -1.3 -.6 -.8 -.4 -1.5 -.6 -1 -.4 -1.3 -.3 -.3 -.4 -.3 -1 -.1 -16.6 0 -1 .1 -.4 .3 -.5 1.4 -.5 1 -1.4 3.6 -.5 .8 -.5 1.6 -1 2.2 -.6 .5 -.9 .2 -1.4 -.1 -.4 -.2 0 -.3 .3 -.9 2 -4.4 .5 -1.6 1.5 -3.2 1.5 -3.8 .5 -.7 .5 -1.4 .5 -.9 .5 -1.5 .6 -.8 .4 -1.4 .6 -.8 .4 -1.3 .5 -.9 3.4 -8.1 .5 -.9 .5 -1.4 .6 -1.2 .5 -1.5 .5 -.9 .5 -1.4 .6 -1 1.2 -2.9 .2 -.3 .3 0 .5 .1 .5 .2 .2 .3 .4 1.4 .5 .9 1.5 3.7 .5 .9 2.6 6.4 1.6 3.1 .4 1.2 .5 1 .5 1.4 .4 .7 .5 1.5 .5 .7 .6 1.5 .4 .7 .5 1.4 .6 1 .5 1.5 .4 .7 .5 1.4 .7 1.2 1.4 3.8 1.5 3.2 .5 1.3 .6 1 .1 1.1 -.1 .3 -.2 .2zM106.5 223.8l-5.1 -.1 -.8 -.1 -.4 -.2 -1 -1.9 -.4 -1.5 -.7 -1.2 -.4 -1.3 -.5 -.9 -.4 -1.4 -.6 -1 -.5 -1.2 -.6 -.8 -.3 -.2 -.6 -.1 -16.6 .1 -1.2 .1 -.3 .3 -.9 1.7 -.5 1.5 -.6 1.1 -.4 1.3 -.6 1 -.4 1.2 -.5 1 -.6 1.7 -.6 .6 -.6 .2 -1.5 0 -.4 -.1 -.2 -.2 -.1 -.4 .1 -.6 .5 -.9 2.9 -6.6 .5 -1.6 .4 -.7 1.6 -3.6 .6 -1 .4 -1.5 1.5 -2.9 .4 -1.2 .5 -.9 .5 -1.4 .8 -1.5 2.2 -5.5 1.7 -3.5 .4 -1.2 .5 -1.2 .5 -1.2 .6 -1 .4 -1.3 .6 -.9 .5 -1.4 .6 -1.2 .3 -.2 .4 -.1 .4 .2 .6 .9 3.6 8.5 1.6 3.3 .4 1.3 .6 1 .4 1.3 .5 .7 .5 1.4 .5 .9 .4 1.4 .5 .8 .6 1.4 .5 1 3.4 8.2 .6 1.2 .5 1.4 .5 1 .4 1.1 1.6 3.2 .4 1.3 .6 .8 .2 1.2 -.2 .2 -.2 .2zM220.8 224.4l-3.7 0 -5.1 -.6 -1.6 -.7 -2.4 -.6 -1.4 -.7 -.2 -.3 -.2 -.5 .2 -1.2 .4 -.4 .4 -.1 3.4 1.5 3.9 1.1 3.5 .2 2.9 -.3 2.6 -1 1.3 -1 1 -1.1 .8 -1.4 .2 -.5 .4 -2.4 0 -1.9 -.5 -1.7 -1 -1.7 -1.1 -1.1 -2.5 -1.9 -1.5 -.9 -1.2 -.6 -.6 -.5 -2.7 -1.3 -.9 -.7 -1 -.4 -.6 -.5 -.8 -.4 -1.6 -1.2 -1.2 -1 -1.7 -2 -1.2 -2.4 -.4 -2.7 .2 -2.9 .3 -1.4 1.1 -2 .8 -1 1 -1 1.2 -1 1.2 -.5 .6 -.5 3.3 -.9 1.4 -.2 2.6 -.1 3.5 .2 1.6 .6 3.1 .5 1.9 .7 .4 .4 .1 .6 -.3 2.4 -.3 .4 -.6 .2 -.8 -.1 -1.5 -.7 -3.1 -1.1 -4 -1 -3.6 -.3 -1 0 -.7 .2 -1.2 .9 -.9 1.2 -.8 2 0 1.8 .2 1.1 .7 1.9 1.2 1.6 1.1 1.1 1.4 1.1 1.3 1 3.2 1.9 1.3 .6 .6 .6 1.1 .4 .7 .6 .8 .4 .4 .4 1.1 .6 1.4 1 2.1 1.9 .9 1.1 1.1 1.6 .8 2.1 .2 1.3 -.1 3.4 -.8 2.6 -1.3 2.2 -1 1.1 -1.3 1.1 -1.1 .6 -.6 .5 -1.3 .4 -.9 .5 -4.6 .8zM361.6 223.6l-.4 .1 -4.2 0 -.6 -.2 -.3 -.3 -.1 -.8 0 -13.6 -.2 -1.6 -1 -1.9 -.6 -.6 -.5 -1.2 -.5 -.6 -.4 -1.2 -.7 -.9 -1.2 -2.6 -.6 -.7 -.6 -1.4 -3.6 -6.5 -.5 -1.1 -1.5 -2.6 -.3 -.8 -.6 -.7 -.5 -1.2 -.9 -1.4 -.1 -.6 .4 -.3 .5 0 4.8 0 .8 .2 .5 .3 1.1 2.1 .4 1.1 .5 .8 .5 1.2 .5 .8 .4 1.2 .5 .8 .5 1.2 .7 .9 .3 1.1 .5 .8 .5 1.2 .5 .8 .6 1.4 1.4 2.7 1.8 3.9 .5 .8 .5 .3 .2 0 .2 -.3 1 -1.8 1.3 -3.3 .7 -1 .4 -1.3 .6 -.8 .4 -1.2 .5 -.9 .5 -1.3 .6 -.9 4.4 -10.3 .7 -.4 1 -.1 1.1 0 .6 .3 0 .4 -.5 .6 -1.5 3.3 -.5 .7 -.4 1.2 -1.5 3 -.4 1.3 -1.7 3.3 -1.5 3.5 -.5 .7 -.4 1.3 -.5 .7 -.6 1.4 -.5 .8 -.4 1.2 -.6 .8 -.9 2.1 -.1 1.4 .1 13.5 -.2 .8 -.4 .4zM145.2 223.8l-21 -.1 -.8 -.1 -.4 -.4 -.3 -.8 .1 -.9 -.1 -39.7 .1 -.4 .3 -.3 1.1 -.2 4 0 .6 .1 .3 .5 -.1 37.7 .2 .6 .6 .4 1.5 .6 1.9 .3 1.9 .1 3.5 -.4 3.8 -.7 3.8 -.6 .4 .3 .3 .6 -.3 1.8 -.6 1.2 -.4 .3 -.4 .1zM168.8 223.6l-.6 .1 -4 0 -.6 -.3 -.4 -.8 0 -41.1 .4 -.4 1 -.2 13.6 0 3.6 .3 3 .9 2.1 1.1 1.6 1.1 1.1 1.1 1.2 1.6 .8 1.9 .2 1.2 .1 1.3 0 2.6 -.3 1.5 -.9 2.3 -1.2 1.6 -1 1.1 -1.4 1.1 -2 1.2 -2.3 .9 -4.2 .7 -3.5 .3 -4.6 0 -.5 .2 -.4 .3 -.2 .7 .1 16.3 -.2 .9 -.3 .4 -.2 .1zM266.2 223.8l-4.6 -.2 -.4 -.2 -.3 -.6 .1 -37.2 -.2 -1.2 -.2 -.3 -.6 -.3 -2.8 -.3 -3.2 .5 -5.5 1.2 -.4 -.2 -.2 -.4 -.4 -2.8 0 -.4 .5 -.4 .6 -.1 30.5 0 1.1 .1 .5 .4 -.2 3 -.3 .4 -.4 .3 -.8 0 -1.9 -.3 -2.5 -.7 -3.6 -.6 -1.1 0 -2 .4 -.5 .2 -.3 .4 -.1 1.1 .1 36.8 -.3 1.1 -.6 .3zM176.2 202.8l1.3 -.2 2.5 -.8 1 -.7 .7 -.3 .5 -.7 .6 -.3 .9 -1.3 1 -2 .3 -1.1 .4 -2.6 -.2 -1.7 -.4 -2.1 -.2 -.6 -1 -1.6 -1.6 -1.7 -1.3 -1 -2.1 -.7 -1.1 -.2 -2.6 .2 -4.5 .7 -.6 .4 -.4 1.1 0 15.6 .2 1 .3 .4 .6 .2 5.7 0zM93.4 209.5l.3 -.3 .1 -.3 0 -.8 -.6 -.8 -.4 -1.3 -.6 -1.4 -3.5 -9 -.5 -.8 -.5 -1.7 -.6 -1 -.3 -1.2 -.8 -1.2 -.4 -.2 -.2 0 -.4 .5 -.4 1.4 -.4 .8 -.6 1.6 -.4 .7 -.5 1.4 -.5 1.1 -.5 1.5 -.5 .7 -.4 1.4 -3.1 7.5 -.1 .5 .1 .4 .4 .5 .5 .1 14.8 -.1zM301.9 209.6l13.9 0 .7 -.1 .4 -.6 .1 -.5 -.1 -.4 -.7 -1.3 -.4 -1.5 -.7 -1.3 -.4 -1.5 -.6 -1.1 -.4 -1.2 -.5 -1 -.6 -1.6 -.5 -1 -.3 -1.2 -.6 -1.1 -.4 -1.3 -.7 -1.1 -.3 -1.4 -.3 -.4 -.5 -.3 -.5 0 -.3 .3 -.5 1.5 -2.5 5.9 -1.6 4.2 -.4 .8 -.6 1.8 -1.6 3.7 -.2 .7 .2 .6 .4 .4 .5 0z"/></svg>
+        <div>
+          <p class="eyebrow">Chalet Hotel Hartmann</p>
+          <h1>PIN dello staff</h1>
+        </div>
+        <a class="back" href="../#/reception">← Reception</a>
+      </header>
+
+      <div id="status" class="msg hidden" role="status" aria-live="polite"></div>
+
+      <form id="login" class="login hidden" novalidate>
+        <h2>Entra con il PIN della reception</h2>
+        <p class="muted">Solo la reception può aggiungere, modificare o cancellare i PIN.</p>
+        <label>PIN della reception
+          <input id="login-pin" class="pin" inputmode="numeric" autocomplete="off" maxlength="4" aria-describedby="login-hint" />
+        </label>
+        <p id="login-hint" class="muted">4 cifre</p>
+        <button id="login-btn" class="gold" type="submit" disabled>Entra</button>
+      </form>
+
+      <div id="manage" class="hidden">
+        <section aria-labelledby="h-intro">
+          <p id="h-intro" class="muted">Ogni persona può avere il suo PIN di 4 cifre: il PIN dice chi entra. Tutti i PIN devono essere diversi. Con un PIN nuovo i dispositivi entrati con quello vecchio escono; cancellando un PIN escono tutti i suoi dispositivi.</p>
+        </section>
+        <section aria-labelledby="h-reception" style="margin-top:20px">
+          <h2 id="h-reception">Reception</h2>
+          <ul id="list-reception" class="list"></ul>
+          <div id="add-reception"></div>
+        </section>
+        <section aria-labelledby="h-autista" style="margin-top:20px">
+          <h2 id="h-autista">Autisti</h2>
+          <ul id="list-autista" class="list"></ul>
+          <div id="add-autista"></div>
+        </section>
+      </div>
+    </main>
+
+    <script>
+      'use strict';
+      // Progetto Supabase dello shuttle: indirizzo e chiave pubblica (la stessa della pagina principale).
+      const SUPABASE_URL = 'https://iybcsjltfnagvfqfierz.supabase.co';
+      const SUPABASE_KEY = 'sb_publishable_hlztVSMQ_PJb1jqwxMHQFg_0FI9A7GF';
+      const APP_SESSION_KEY = 'shuttle-hartmann-auth'; // sessione della pagina principale: solo lettura
+      const OWN_SESSION_KEY = 'shuttle-pin-sessione'; // sessione di questa pagina, se serve il PIN
+
+      // Non dentro pagine altrui (come la pagina principale).
+      try { if (window.top !== window.self) { document.body.textContent = 'Apri questa pagina in una finestra a sé.'; throw new Error('frame'); } } catch (e) { if (e.message === 'frame') throw e; }
+
+      const ROLE_TITLE = { reception: 'Reception', autista: 'Autista' };
+      const $ = (id) => document.getElementById(id);
+      let token = null;
+      let pins = [];
+      let openForm = null; // chiave del modulo aperto: 'new-reception', 'edit-autista-2'…
+
+      function h(tag, attrs, ...children) {
+        const el = document.createElement(tag);
+        for (const [k, v] of Object.entries(attrs || {})) {
+          if (v === undefined || v === null || v === false) continue;
+          if (k === 'class') el.className = v;
+          else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+          else if (v === true) el.setAttribute(k, '');
+          else el.setAttribute(k, String(v));
+        }
+        for (const c of children.flat()) if (c !== null && c !== undefined && c !== false) el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+        return el;
+      }
+
+      function readJson(storageKey) {
+        try { return JSON.parse(localStorage.getItem(storageKey) || 'null'); } catch { return null; }
+      }
+      function writeJson(storageKey, value) {
+        try { value ? localStorage.setItem(storageKey, JSON.stringify(value)) : localStorage.removeItem(storageKey); } catch { /* memoria del browser non disponibile */ }
+      }
+      const fresh = (s) => s && s.access_token && Number(s.expires_at || 0) * 1000 > Date.now() + 60000;
+
+      function say(text, tone) {
+        const box = $('status');
+        box.textContent = text || '';
+        box.className = text ? `msg ${tone || 'ok'}` : 'msg hidden';
+      }
+
+      // Messaggio leggibile dagli errori del server ("non_valida:Il PIN deve avere 4 cifre.").
+      function errorText(raw) {
+        const msg = String(raw || '');
+        if (msg.startsWith('non_valida:')) return msg.slice('non_valida:'.length);
+        if (msg.includes('non_autorizzato')) return 'Serve il PIN della reception: entra di nuovo.';
+        if (msg.includes('Failed to fetch') || msg.includes('NetworkError')) return 'Connessione assente: riprova tra poco.';
+        return msg || 'Operazione non riuscita.';
+      }
+
+      async function call(path, body, auth) {
+        const res = await fetch(`${SUPABASE_URL}${path}`, {
+          method: 'POST',
+          headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${auth || SUPABASE_KEY}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify(body || {}),
+        });
+        const text = await res.text();
+        let data = null;
+        try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+        if (!res.ok) throw new Error((data && (data.message || data.msg || data.error_description || data.error)) || `Errore ${res.status}`);
+        return data;
+      }
+      const rpc = (fn, args) => call(`/rest/v1/rpc/${fn}`, args, token);
+
+      // Sessione: prima quella della reception già aperta in questo browser, poi quella di questa pagina.
+      async function pickSession() {
+        const app = readJson(APP_SESSION_KEY);
+        if (fresh(app)) return app.access_token;
+        let own = readJson(OWN_SESSION_KEY);
+        if (own && !fresh(own) && own.refresh_token) {
+          try {
+            own = await call('/auth/v1/token?grant_type=refresh_token', { refresh_token: own.refresh_token });
+            writeJson(OWN_SESSION_KEY, own);
+          } catch { own = null; writeJson(OWN_SESSION_KEY, null); }
+        }
+        return fresh(own) ? own.access_token : null;
+      }
+
+      async function start() {
+        say('');
+        token = await pickSession();
+        let role = null;
+        if (token) {
+          try { role = await rpc('shuttle_role', {}); } catch { role = null; }
+        }
+        if (role === 'reception') {
+          $('login').classList.add('hidden');
+          $('manage').classList.remove('hidden');
+          await load();
+        } else {
+          $('manage').classList.add('hidden');
+          $('login').classList.remove('hidden');
+          $('login-pin').focus();
+        }
+      }
+
+      async function load() {
+        try {
+          pins = await rpc('shuttle_pins_list', {});
+          render();
+        } catch (e) {
+          say(errorText(e.message), 'bad');
+          if (String(e.message).includes('non_autorizzato')) { token = null; writeJson(OWN_SESSION_KEY, null); start(); }
+        }
+      }
+
+      const digits = (v) => v.replace(/\D/g, '').slice(0, 4);
+      const titleOf = (p) => p.label || `${ROLE_TITLE[p.role]} ${p.slot}`;
+
+      function pinForm({ key, role, pin, onDone }) {
+        const editing = !!pin;
+        const name = h('input', { id: `${key}-name`, maxlength: 40, autocomplete: 'off', placeholder: role === 'autista' ? 'es. Mario' : 'es. Anna', value: pin ? (pin.label || '') : '' });
+        const code = h('input', { id: `${key}-pin`, class: 'pin', inputmode: 'numeric', autocomplete: 'off', maxlength: 4, placeholder: editing ? '••••' : '' });
+        const save = h('button', { class: 'gold', type: 'submit', disabled: !editing }, editing ? 'Salva' : 'Aggiungi');
+        const valid = () => (editing ? code.value.length === 0 || code.value.length === 4 : code.value.length === 4);
+        code.addEventListener('input', () => { code.value = digits(code.value); save.disabled = !valid(); });
+        const form = h('form', { class: 'card', novalidate: true, onsubmit: async (ev) => {
+            ev.preventDefault();
+            if (!valid()) return;
+            save.disabled = true;
+            try {
+              await rpc('shuttle_pin_save', { p_role: role, p_slot: editing ? pin.slot : null, p_pin: code.value, p_label: name.value });
+              const who = name.value.trim() || (editing ? titleOf(pin) : ROLE_TITLE[role]);
+              say(editing ? (code.value ? `PIN di ${who} cambiato: i dispositivi con quello vecchio sono usciti.` : `Nome aggiornato: ${who}.`) : `PIN aggiunto per ${who}.`, 'ok');
+              openForm = null;
+              onDone();
+            } catch (e) {
+              say(errorText(e.message), 'bad');
+              save.disabled = !valid();
+            }
+          } },
+          h('div', { class: 'fields' },
+            h('label', { for: `${key}-name` }, 'Nome (facoltativo)', name),
+            h('label', { for: `${key}-pin` }, editing ? 'Nuovo PIN (vuoto = invariato)' : 'PIN (4 cifre)', code)),
+          h('div', { class: 'actions' },
+            h('button', { type: 'button', class: 'ghost', onclick: () => { openForm = null; render(); } }, 'Annulla'),
+            save));
+        setTimeout(() => (editing ? name : code).focus(), 0);
+        return form;
+      }
+
+      function pinRow(p) {
+        const key = `edit-${p.role}-${p.slot}`;
+        if (openForm === key) return h('li', null, pinForm({ key, role: p.role, pin: p, onDone: load }));
+        let armed = false;
+        const del = h('button', { type: 'button', disabled: p.mine, title: p.mine ? 'È il PIN con cui sei entrato' : null }, 'Cancella');
+        del.addEventListener('click', async () => {
+          if (!armed) {
+            armed = true;
+            del.textContent = 'Conferma cancellazione';
+            del.className = 'danger';
+            setTimeout(() => { if (armed && del.isConnected) { armed = false; del.textContent = 'Cancella'; del.className = ''; } }, 5000);
+            return;
+          }
+          del.disabled = true;
+          try {
+            await rpc('shuttle_pin_delete', { p_role: p.role, p_slot: p.slot });
+            say(`PIN di ${titleOf(p)} cancellato.`, 'ok');
+            load();
+          } catch (e) { say(errorText(e.message), 'bad'); del.disabled = false; }
+        });
+        const devices = p.devices === 1 ? '1 dispositivo collegato' : `${p.devices} dispositivi collegati`;
+        return h('li', { class: 'card', 'data-pin': `${p.role}-${p.slot}` },
+          h('div', { class: 'row' },
+            h('div', { class: 'who' },
+              h('span', { class: 'name' }, titleOf(p), ' ', p.mine ? h('span', { class: 'tag' }, 'sei tu') : null),
+              h('span', { class: 'muted' }, h('span', { class: 'dots', 'aria-label': 'PIN nascosto' }, '••••'), ' · ', devices)),
+            h('div', { class: 'btns' },
+              h('button', { type: 'button', onclick: () => { openForm = key; render(); } }, 'Modifica'),
+              del)));
+      }
+
+      function render() {
+        for (const role of ['reception', 'autista']) {
+          const list = $(`list-${role}`);
+          list.replaceChildren(...pins.filter((p) => p.role === role).map(pinRow));
+          if (!list.children.length) list.append(h('li', { class: 'muted' }, 'Nessun PIN.'));
+          const key = `new-${role}`;
+          $(`add-${role}`).replaceChildren(openForm === key
+            ? pinForm({ key, role, onDone: load })
+            : h('button', { type: 'button', class: 'add', onclick: () => { openForm = key; render(); } }, role === 'autista' ? '+ Aggiungi un autista' : '+ Aggiungi un PIN della reception'));
+        }
+      }
+
+      // Accesso con il PIN della reception (sessione anonima di Supabase, come la pagina principale).
+      const loginPin = $('login-pin');
+      loginPin.addEventListener('input', () => { loginPin.value = digits(loginPin.value); $('login-btn').disabled = loginPin.value.length !== 4; });
+      $('login').addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        if (loginPin.value.length !== 4) return;
+        $('login-btn').disabled = true;
+        say('');
+        try {
+          let own = readJson(OWN_SESSION_KEY);
+          if (!fresh(own)) {
+            own = await call('/auth/v1/signup', { data: {} });
+            writeJson(OWN_SESSION_KEY, own);
+          }
+          token = own.access_token;
+          const res = await rpc('shuttle_staff_login', { p_pin: loginPin.value });
+          if (res && res.role === 'reception') { loginPin.value = ''; await start(); return; }
+          if (res && res.role) { await rpc('shuttle_staff_logout', {}).catch(() => {}); say('Questo è un PIN dell’autista: qui serve il PIN della reception.', 'bad'); }
+          else if (res && res.error === 'troppi_tentativi') say('Troppi tentativi: riprova tra 10 minuti.', 'bad');
+          else if (res && res.error === 'accesso_bloccato') say('Accesso staff sospeso per troppi PIN errati: sblocca da Impostazioni → Accessi.', 'bad');
+          else say('PIN non corretto.', 'bad');
+        } catch (e) {
+          say(errorText(e.message), 'bad');
+        }
+        loginPin.value = '';
+        $('login-btn').disabled = true;
+        loginPin.focus();
+      });
+
+      start();
+    </script>
+  </body>
+</html>

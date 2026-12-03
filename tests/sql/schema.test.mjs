@@ -77,8 +77,7 @@ await expectError(db.query(`select public.shuttle_admin_set_pin('autista', $1)`,
 for (const bad of ['123', '12345', '471193', '12a4']) {
   await expectError(db.query(`select public.shuttle_admin_set_pin('autista', $1)`, [bad]), 'non_valida:Il PIN deve avere 4 cifre', `PIN «${bad}» rifiutato (servono 4 cifre)`);
 }
-await expectError(db.query(`select public.shuttle_admin_set_pin('autista', '5678', 4)`), 'non_valida:Gli autisti sono tre', 'Autista 4 rifiutato');
-await expectError(db.query(`select public.shuttle_admin_set_pin('reception', '5678', 2)`), 'non_valida:Gli autisti sono tre', 'una sola reception');
+await expectError(db.query(`select public.shuttle_admin_set_pin('autista', '5678', 21)`), 'non_valida:Al massimo 20 PIN per ruolo', 'oltre 20 PIN per ruolo: rifiutato');
 
 // --- Accesso staff con PIN
 ok((await one('authenticated', DEV_R, `select public.shuttle_staff_login('0000') j`)).j.error === 'pin_errato', 'PIN errato rifiutato');
@@ -212,17 +211,17 @@ ok((await one('authenticated', DEV_R, `select count(*)::int c from public.shuttl
 await as('authenticated', DEV_D, `select public.shuttle_staff_logout()`);
 ok((await one('authenticated', DEV_D, `select count(*)::int c from public.shuttle_rides`)).c === 0, 'blocca: il dispositivo esce');
 
-// --- Tre autisti, ognuno con il suo PIN (slot 1–3)
+// --- Più autisti, ognuno con il suo PIN (slot 1, 2, 3…)
 const DRV2 = '33333333-0000-4000-8000-000000000002';
 const DRV3 = '33333333-0000-4000-8000-000000000003';
 await db.exec(`insert into auth.users (id) values ('${DRV2}'), ('${DRV3}');`);
-await db.query(`select public.shuttle_admin_set_pin('autista', '2222', 2)`);
-await db.query(`select public.shuttle_admin_set_pin('autista', '3333', 3)`);
-await expectError(db.query(`select public.shuttle_admin_set_pin('autista', '2222', 3)`), 'non_valida:Ogni PIN deve essere diverso', 'due autisti con lo stesso PIN rifiutati');
-const drvLogin2 = (await one('authenticated', DRV2, `select public.shuttle_staff_login('2222') j`)).j;
-ok(drvLogin2.role === 'autista' && drvLogin2.slot === 2, `2222 → Autista 2 (${JSON.stringify(drvLogin2)})`);
+await db.query(`select public.shuttle_admin_set_pin('autista', '2486', 2)`);
+await db.query(`select public.shuttle_admin_set_pin('autista', '3597', 3)`);
+await expectError(db.query(`select public.shuttle_admin_set_pin('autista', '2486', 3)`), 'non_valida:Ogni PIN deve essere diverso', 'due autisti con lo stesso PIN rifiutati');
+const drvLogin2 = (await one('authenticated', DRV2, `select public.shuttle_staff_login('2486') j`)).j;
+ok(drvLogin2.role === 'autista' && drvLogin2.slot === 2, `2486 → Autista 2 (${JSON.stringify(drvLogin2)})`);
 ok((await one('authenticated', DEV_D, `select public.shuttle_staff_login('1357') j`)).j.slot === 1, 'il PIN cambiato senza numero è dell’Autista 1');
-ok((await one('authenticated', DRV3, `select public.shuttle_staff_login('3333') j`)).j.slot === 3, '3333 → Autista 3');
+ok((await one('authenticated', DRV3, `select public.shuttle_staff_login('3597') j`)).j.slot === 3, '3597 → Autista 3');
 ok((await one('authenticated', DRV2, `select public.shuttle_role() r`)).r === 'autista', 'l’Autista 2 ha i permessi dell’autista');
 const devs3 = (await one('authenticated', DEV_R, `select public.shuttle_staff_devices() j`)).j;
 const drvSlots = devs3.find((d) => d.role === 'autista').slots;
@@ -230,11 +229,48 @@ ok(devs3.find((d) => d.role === 'autista').count === 3 && drvSlots.map((s) => `$
 ok(devs3.every((d) => d.pinDigits === null), 'nessun avviso «PIN corto»: tutti i PIN hanno 4 cifre');
 await as('authenticated', DEV_R, `select public.shuttle_set_pin('autista', '4827', 2)`);
 ok((await one('authenticated', DRV2, `select public.shuttle_role() r`)).r === null && (await one('authenticated', DRV3, `select public.shuttle_role() r`)).r === 'autista', 'nuovo PIN Autista 2: scollegato solo lui');
-await expectError(as('authenticated', DEV_D, `select public.shuttle_remove_pin(3)`), 'non_autorizzato', 'l’autista non toglie PIN');
-await expectError(as('authenticated', DEV_R, `select public.shuttle_remove_pin(1)`), 'non_valida:Si può togliere solo', 'l’Autista 1 resta sempre');
-await as('authenticated', DEV_R, `select public.shuttle_remove_pin(3)`);
-ok((await one('authenticated', DRV3, `select public.shuttle_staff_login('3333') j`)).j.error === 'pin_errato', 'Autista 3 tolto: il suo PIN non entra più');
+await expectError(as('authenticated', DEV_D, `select public.shuttle_pin_delete('autista', 3)`), 'non_autorizzato', 'l’autista non cancella PIN');
+await as('authenticated', DEV_R, `select public.shuttle_pin_delete('autista', 3)`);
+ok((await one('authenticated', DRV3, `select public.shuttle_staff_login('3597') j`)).j.error === 'pin_errato', 'Autista 3 tolto: il suo PIN non entra più');
 ok((await one('authenticated', DEV_R, `select public.shuttle_disconnect('autista', 1) n`)).n === 1, 'scollega solo l’Autista 1');
+
+// --- Gestione dei PIN dalla reception (pagina «PIN dello staff»)
+const pins = async () => (await one('authenticated', DEV_R, `select public.shuttle_pins_list() j`)).j;
+const p0 = await pins();
+ok(p0.map((p) => `${p.role}${p.slot}`).join(',') === 'reception1,autista1,autista2' && p0.find((p) => p.role === 'reception').mine === true && !JSON.stringify(p0).includes('hash'), `elenco PIN senza hash, con il PIN di chi guarda: ${JSON.stringify(p0.map((p) => [p.role, p.slot, p.mine]))}`);
+const added = (await one('authenticated', DEV_R, `select public.shuttle_pin_save('autista', null, '6060', 'Mario') j`)).j;
+ok(added.slot === 3, `nuovo PIN autista: primo numero libero (${added.slot})`);
+const addedR = (await one('authenticated', DEV_R, `select public.shuttle_pin_save('reception', null, '7171', 'Anna') j`)).j;
+ok(addedR.role === 'reception' && addedR.slot === 2, 'seconda persona della reception con il suo PIN');
+await expectError(as('authenticated', DEV_R, `select public.shuttle_pin_save('autista', null, '7171', 'Doppio')`), 'non_valida:Ogni PIN deve essere diverso', 'PIN già usato da un altro: rifiutato');
+await expectError(as('authenticated', DEV_R, `select public.shuttle_pin_save('autista', null, '606', 'Corto')`), 'non_valida:Il PIN deve avere 4 cifre', '3 cifre: rifiutato');
+await expectError(as('authenticated', DEV_R, `select public.shuttle_pin_save('autista', null, '', 'Senza')`), 'non_valida:Il PIN deve avere 4 cifre', 'nuovo PIN vuoto: rifiutato');
+const DRV4 = '33333333-0000-4000-8000-000000000004';
+await db.exec(`insert into auth.users (id) values ('${DRV4}');`);
+const mario = (await one('authenticated', DRV4, `select public.shuttle_staff_login('6060') j`)).j;
+ok(mario.role === 'autista' && mario.slot === 3 && mario.label === 'Mario', `il nuovo autista entra con il suo PIN e il suo nome (${JSON.stringify(mario)})`);
+await as('authenticated', DEV_R, `select public.shuttle_pin_save('autista', 3, '', 'Mario Rossi')`);
+ok((await pins()).find((p) => p.role === 'autista' && p.slot === 3).label === 'Mario Rossi' && (await one('authenticated', DRV4, `select public.shuttle_role() r`)).r === 'autista', 'cambio solo del nome: PIN e dispositivo restano');
+await as('authenticated', DEV_R, `select public.shuttle_pin_save('autista', 3, '6161', 'Mario Rossi')`);
+ok((await one('authenticated', DRV4, `select public.shuttle_role() r`)).r === null, 'nuovo PIN: il dispositivo con il PIN vecchio esce');
+ok((await one('authenticated', DRV4, `select public.shuttle_staff_login('6161') j`)).j.slot === 3, 'si rientra con il PIN nuovo');
+await expectError(as('authenticated', DEV_R, `select public.shuttle_pin_delete('reception', 1)`), 'non_valida:Non puoi cancellare il PIN con cui sei entrato', 'non si cancella il proprio PIN');
+await as('authenticated', DEV_R, `select public.shuttle_pin_delete('reception', 2)`);
+const DRV5 = '33333333-0000-4000-8000-000000000005';
+await db.exec(`insert into auth.users (id) values ('${DRV5}');`);
+ok((await one('authenticated', DRV5, `select public.shuttle_staff_login('7171') j`)).j.error === 'pin_errato', 'PIN cancellato: non entra più');
+await db.query(`select public.shuttle_admin_set_pin('reception', '7272', 2)`);
+await db.query(`delete from public.shuttle_staff where role = 'reception' and slot = 1`);
+const DEV_R3 = '33333333-0000-4000-8000-000000000006';
+await db.exec(`insert into auth.users (id) values ('${DEV_R3}');`);
+await as('authenticated', DEV_R3, `select public.shuttle_staff_login('7272')`);
+await as('authenticated', DEV_R3, `select public.shuttle_pin_delete('reception', 1)`);
+await expectError(as('authenticated', DEV_R3, `select public.shuttle_pin_delete('reception', 2)`), 'non_valida:Non puoi cancellare il PIN con cui sei entrato', 'ultimo PIN reception: non si cancella');
+await expectError(as('authenticated', DEV_D, `select public.shuttle_pins_list()`), 'non_autorizzato', 'l’autista non vede i PIN');
+await expectError(as('anon', null, `select public.shuttle_pins_list()`), 'permission denied', 'anonimi: niente elenco PIN');
+// ripristino per i controlli successivi: reception con il PIN iniziale sul dispositivo DEV_R
+await db.query(`select public.shuttle_admin_set_pin('reception', $1, 1)`, [PIN_R]);
+await as('authenticated', DEV_R, `select public.shuttle_staff_login($1)`, [PIN_R]);
 
 // --- Tentativi a ripetizione da più dispositivi: blocco globale e sblocco della reception
 await db.query(`delete from public.shuttle_pin_failures`);

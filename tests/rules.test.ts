@@ -131,15 +131,12 @@ describe('orari proposti', () => {
 
 describe('accessi', () => {
   it('PIN dello staff: 4 cifre e diversi tra reception e autista', () => {
-    expect(staffPinProblem('4711', null)).toMatch(/da 6 a 8 cifre/);
-    expect(staffPinProblem('12a456', null)).toMatch(/da 6 a 8 cifre/);
-    expect(staffPinProblem('471193471', null)).toMatch(/da 6 a 8 cifre/);
-    expect(staffPinProblem('123456', null)).toMatch(/troppo facile/);
-    expect(staffPinProblem('000000', null)).toMatch(/troppo facile/);
-    expect(staffPinProblem('98765432', null)).toMatch(/troppo facile/);
-    expect(staffPinProblem('471193', '471193')).toMatch(/diversi/);
-    expect(staffPinProblem('471193', '909012')).toBeNull();
-    expect(staffPinProblem('30081975', null)).toBeNull();
+    expect(staffPinProblem('471', null)).toMatch(/4 cifre/);
+    expect(staffPinProblem('12a4', null)).toMatch(/4 cifre/);
+    expect(staffPinProblem('471193', null)).toMatch(/4 cifre/);
+    expect(staffPinProblem('4711', '4711')).toMatch(/diverso/);
+    expect(staffPinProblem('4711', '9090')).toBeNull();
+    expect(staffPinProblem('4826', null)).toBeNull();
   });
 
   it('numero di camera ripulito dagli spazi', () => {
@@ -185,11 +182,11 @@ describe('flusso autista', () => {
     expect(ns.chargeDecision).toBe('da_valutare');
   });
 
-  it('avviso di partenza 7 minuti prima, fino all’arrivo dell’autista', () => {
+  it('avviso di partenza 5 minuti prima, fino all’arrivo dell’autista', () => {
     // NOW = 10:00 a Ortisei
-    expect(departState(ride({ time: '10:08' }), NOW)).toBeNull();
-    expect(departState(ride({ time: '10:07' }), NOW)).toEqual({ minutesLeft: 7 });
-    expect(departState(ride({ time: '10:07' }), NOW + 59000)).toEqual({ minutesLeft: 7 });
+    expect(departState(ride({ time: '10:06' }), NOW)).toBeNull();
+    expect(departState(ride({ time: '10:05' }), NOW)).toEqual({ minutesLeft: 5 });
+    expect(departState(ride({ time: '10:05' }), NOW + 59000)).toEqual({ minutesLeft: 5 });
     expect(departState(ride({ time: '09:58' }), NOW)).toEqual({ minutesLeft: -2 });
     expect(departState(ride({ time: '09:30' }), NOW)).toEqual({ minutesLeft: -30 });
     expect(departState(ride({ time: '09:29' }), NOW)).toBeNull();

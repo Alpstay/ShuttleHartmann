@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { BedDouble, Clock, Eye, EyeOff, KeyRound, MapPin, MessageSquareText, Mountain, Plus, Save, Smartphone, Unplug, Users, X } from 'lucide-react';
+import { BedDouble, Clock, KeyRound, MapPin, MessageSquareText, Mountain, Plus, Save, Smartphone, Unplug, Users, X } from 'lucide-react';
 import { GUEST_STRINGS } from '../domain/i18n';
-import { STAFF_PIN_MAX, STAFF_PIN_MIN, normalizeRoom, staffPinProblem } from '../domain/rules';
+import { normalizeRoom } from '../domain/rules';
 import { romeTimeOf, formatShortDate } from '../domain/time';
 import type { GuestAccessMode, ShuttleSettings } from '../domain/types';
 import type { PinFailuresInfo, StaffDevices, StaffRole } from '../store/ShuttleStore';
@@ -124,19 +124,12 @@ function AccessSection({ draft, set, notify }: { draft: ShuttleSettings; set: Se
       <section className="flex flex-col gap-3" aria-labelledby="h-pin">
         <h3 id="h-pin" className="text-lg">PIN dello staff</h3>
         <p className="text-sm text-muted">
-          Il PIN decide l’area: con quello della reception si apre la reception, con quello dell’autista l’area autista. I PIN nuovi hanno da {STAFF_PIN_MIN} a {STAFF_PIN_MAX} cifre, non in fila e non tutte uguali. Cambiare un PIN scollega gli altri dispositivi di quel ruolo.
+          Ogni persona della reception e ogni autista può avere il suo PIN di 4 cifre: il PIN dice chi entra. Aggiungi, modifica o cancella i PIN nella pagina dedicata.
         </p>
-        {(['reception', 'autista'] as StaffRole[]).map((role) => (
-          <PinRow
-            key={role}
-            role={role}
-            digits={devices?.find((d) => d.role === role)?.pinDigits ?? null}
-            onChanged={() => {
-              notify(`PIN ${ROLE_LABEL[role].toLowerCase()} cambiato.`);
-              load();
-            }}
-          />
-        ))}
+        {/* Pagina a sé (pin/index.html), raggiungibile solo con una sessione della reception. */}
+        <a href="pin/" className="flex min-h-12 items-center justify-center rounded-xl bg-gold px-4 font-bold text-on-gold">
+          Gestisci i PIN dello staff
+        </a>
       </section>
 
       <section className="flex flex-col gap-3" aria-labelledby="h-fail">
@@ -222,74 +215,6 @@ function AccessSection({ draft, set, notify }: { draft: ShuttleSettings; set: Se
         ) : null}
       </section>
     </>
-  );
-}
-
-function PinRow({ role, digits, onChanged }: { role: StaffRole; digits: number | null; onChanged: () => void }) {
-  const { backend } = useApp();
-  const [open, setOpen] = useState(false);
-  const [pin, setPin] = useState('');
-  const [again, setAgain] = useState('');
-  const [show, setShow] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const id = `pin-${role}`;
-
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const problem = staffPinProblem(pin, null) ?? (pin !== again ? 'I due PIN non coincidono.' : null);
-    if (problem) return setError(problem);
-    setBusy(true);
-    setError(null);
-    try {
-      await backend.staff.setPin(role, pin);
-      setOpen(false);
-      setPin('');
-      setAgain('');
-      onChanged();
-    } catch (err) {
-      setError((err as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="rounded-xl border border-line p-3">
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="inline-flex items-center gap-2 font-bold">
-          <KeyRound size={16} className="text-gold" aria-hidden /> {ROLE_LABEL[role]}
-        </span>
-        <span className="tnum text-muted" aria-label="PIN impostato">
-          ••••
-        </span>
-        {digits !== null && digits < STAFF_PIN_MIN ? (
-          <span className="rounded-full bg-warn-soft px-2.5 py-1 text-xs font-bold text-warn">PIN corto: cambialo con uno di {STAFF_PIN_MIN}–{STAFF_PIN_MAX} cifre</span>
-        ) : null}
-        <Button size="sm" className="ml-auto" onClick={() => (setOpen(!open), setError(null))}>
-          {open ? 'Chiudi' : 'Cambia PIN'}
-        </Button>
-      </div>
-      {open ? (
-        <form onSubmit={submit} className="slide-in mt-3 flex flex-wrap items-end gap-3">
-          <div>
-            <FieldLabel htmlFor={`${id}-new`}>Nuovo PIN</FieldLabel>
-            <input id={`${id}-new`} type={show ? 'text' : 'password'} inputMode="numeric" autoComplete="new-password" maxLength={STAFF_PIN_MAX} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} className="tnum min-h-11 w-36 rounded-lg border border-line bg-bg px-3 text-lg tracking-[0.3em]" />
-          </div>
-          <div>
-            <FieldLabel htmlFor={`${id}-again`}>Ripeti</FieldLabel>
-            <input id={`${id}-again`} type={show ? 'text' : 'password'} inputMode="numeric" autoComplete="new-password" maxLength={STAFF_PIN_MAX} value={again} onChange={(e) => setAgain(e.target.value.replace(/\D/g, ''))} className="tnum min-h-11 w-36 rounded-lg border border-line bg-bg px-3 text-lg tracking-[0.3em]" />
-          </div>
-          <Button size="md" tone="ghost" aria-label={show ? 'Nascondi PIN' : 'Mostra PIN'} onClick={() => setShow(!show)}>
-            {show ? <EyeOff size={18} /> : <Eye size={18} />}
-          </Button>
-          <Button type="submit" tone="gold" disabled={busy || pin.length < STAFF_PIN_MIN || again.length < STAFF_PIN_MIN}>
-            Salva PIN
-          </Button>
-          {error ? <p className="w-full text-sm font-bold text-bad">{error}</p> : null}
-        </form>
-      ) : null}
-    </div>
   );
 }
 

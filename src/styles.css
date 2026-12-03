@@ -190,10 +190,24 @@
   animation: blink-place 1s step-end infinite;
 }
 
+/* Area autista: la corsa da fare subito (da 5 minuti prima) lampeggia tutta, crema e arancio una volta al
+   secondo, con un bordo arancio fisso. Con «riduci movimento» resta il solo bordo. */
+@keyframes blink-row {
+  50% {
+    background-color: var(--d-warn);
+  }
+}
+
+.blink-row {
+  box-shadow: 0 0 0 4px var(--d-warn);
+  animation: blink-row 1s step-end infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .pulse,
   .slide-in,
-  .blink-place {
+  .blink-place,
+  .blink-row {
     animation: none;
   }
 }

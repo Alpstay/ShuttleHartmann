@@ -79,7 +79,7 @@ export interface DemoHub {
 export function createDemoBackend(opts: DemoOptions = {}): DemoHub {
   const clock = opts.clock ?? systemClock;
   const persist = opts.persist ?? false;
-  const pins = opts.pins ?? { reception: '0000', autista: '1111' };
+  const pins = opts.pins ?? { reception: '0000', autista: '9876' };
   const nowIso = () => new Date(clock.now()).toISOString();
   const fresh = () => seed(clock.now(), pins, opts.signedIn ?? {});
 

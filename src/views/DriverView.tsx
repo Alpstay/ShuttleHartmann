@@ -216,12 +216,9 @@ export function DriverView({ onSignOut }: { onSignOut?: () => void }) {
     const others = t.rides.flatMap((r) => conflicts.get(r.id) ?? []).filter((o) => !inTrip.has(o.id));
     return [...new Map(others.map((o) => [o.id, o])).values()].sort(compareRides);
   };
-  const done = todayRides.filter((r) => !isOpen(r.status));
+  // In cima solo i viaggi ancora da fare (per orario); le corse già chiuse vanno in coda, sotto.
+  const done = todayRides.filter((r) => !isOpen(r.status)).sort(compareRides);
   const tomorrowTrips = groupTrips(tomorrowRides.filter((r) => isOpen(r.status)));
-  // Un solo elenco per orario: i viaggi da fare e, al loro posto, le corse già chiuse con la spunta.
-  const entries: Entry[] = [...trips.map((t): Entry => ({ kind: 'trip', time: t.time, trip: t })), ...done.map((r): Entry => ({ kind: 'closed', time: r.time, ride: r }))].sort(
-    (a, b) => a.time.localeCompare(b.time) || (a.kind === b.kind ? 0 : a.kind === 'closed' ? -1 : 1),
-  );
   // La scheda grande si apre solo toccando un viaggio; chiuso il viaggio, si torna all'elenco.
   const focus = focusKey ? (trips.find((t) => t.key === focusKey) ?? null) : null;
   const doneTrip = (t: Trip) =>
@@ -229,7 +226,7 @@ export function DriverView({ onSignOut }: { onSignOut?: () => void }) {
       for (const r of t.rides) if (r.status === 'confermata' || r.status === 'sul_posto') await staff.driverDone(r.id);
     }, `Fatto: ${roomsWord(t)}${roomsOf(t, nameOf)}.`);
 
-  // «Parti ora»: 7 minuti prima dell'orario, una sola volta per viaggio (e di nuovo se l'orario cambia).
+  // «Parti ora»: 5 minuti prima dell'orario, una sola volta per viaggio (e di nuovo se l'orario cambia).
   const departAlerted = useRef(new Set<string>());
   useEffect(() => {
     if (!started) return;
@@ -272,7 +269,7 @@ export function DriverView({ onSignOut }: { onSignOut?: () => void }) {
           <Play size={26} fill="currentColor" /> Inizia il turno
         </button>
         <p className="max-w-xs text-sm text-[var(--d-on-bg-soft)]">
-          Attiva il suono degli avvisi e tiene lo schermo acceso. {DEPART_ALERT_MINUTES} minuti prima di ogni corsa suona «Parti ora» e il luogo del pick-up lampeggia. Tieni la pagina aperta durante il turno.
+          Attiva il suono degli avvisi e tiene lo schermo acceso. {DEPART_ALERT_MINUTES} minuti prima di ogni corsa suona «Parti ora» e la corsa lampeggia in cima all'elenco. Tieni la pagina aperta durante il turno.
         </p>
         {askPassword && presence ? (
           <NamesPassword
@@ -345,25 +342,32 @@ export function DriverView({ onSignOut }: { onSignOut?: () => void }) {
               {trips.length} da fare · {done.filter((r) => r.status === 'completata').length} fatte
             </span>
           </div>
-          {entries.length ? (
-            <ul className="flex flex-col gap-2" aria-label="Viaggi di oggi">
-              {entries.map((e) =>
-                e.kind === 'trip' ? (
-                  <TripRow key={e.trip.key} trip={e.trip} settings={settings} now={now} clash={clashOf(e.trip).length > 0} onOpen={() => setFocusKey(e.trip.key)} onDone={() => void doneTrip(e.trip)} />
-                ) : (
-                  <ClosedRow key={e.ride.id} ride={e.ride} settings={settings} />
-                ),
-              )}
+          {trips.length ? (
+            <ul className="flex flex-col gap-2" aria-label="Viaggi da fare">
+              {trips.map((t) => (
+                <TripRow key={t.key} trip={t} settings={settings} now={now} clash={clashOf(t).length > 0} onOpen={() => setFocusKey(t.key)} onDone={() => void doneTrip(t)} />
+              ))}
             </ul>
           ) : (
             <div className="flex flex-col items-center gap-3 rounded-[28px] bg-[var(--d-card)] px-4 py-12 text-center text-[var(--d-ink)]">
               <span className="flex size-14 items-center justify-center rounded-full bg-[var(--d-ok)] text-[var(--d-cream)]">
                 <Check size={30} strokeWidth={3} aria-hidden />
               </span>
-              <p className="text-2xl font-black">Nessuna corsa oggi</p>
+              <p className="text-2xl font-black">{done.length ? 'Nessuna corsa da fare' : 'Nessuna corsa oggi'}</p>
               <p className="text-[var(--d-ink-soft)]">Le nuove richieste arrivano qui con un avviso.</p>
             </div>
           )}
+          {/* Corse già chiuse (fatte, non presentati, annullate): in coda, dopo quelle da fare. */}
+          {done.length ? (
+            <section className="flex flex-col gap-2" aria-label="Corse chiuse">
+              <h3 className="font-text pt-2 text-xs font-black uppercase tracking-[0.2em] text-[var(--d-on-bg-soft)]">Corse chiuse · {done.length}</h3>
+              <ul className="flex flex-col gap-2">
+                {done.map((r) => (
+                  <ClosedRow key={r.id} ride={r} settings={settings} />
+                ))}
+              </ul>
+            </section>
+          ) : null}
 
           {tomorrowTrips.length ? (
             <Collapsible label={`Domani · ${tomorrowTrips.length}`} open={showTomorrow} onToggle={() => setShowTomorrow(!showTomorrow)}>
@@ -424,11 +428,10 @@ function NamesPassword({ wrong, onSave }: { wrong: boolean; onSave: (pw: string)
   );
 }
 
-type Entry = { kind: 'trip'; time: string; trip: Trip } | { kind: 'closed'; time: string; ride: Ride };
-
 /**
  * Riga dell'elenco: orario, punto di ritiro, camere e la spunta per segnare «fatto» (due tocchi, per non
- * sbagliare). Toccando la riga si apre la scheda grande con i messaggi per l'ospite.
+ * sbagliare). Toccando la riga si apre la scheda grande con i messaggi per l'ospite. Da 5 minuti prima
+ * dell'orario tutta la riga lampeggia (crema/arancio) con i minuti che mancano sotto l'orario.
  */
 function TripRow({ trip: t, settings, now, clash, onOpen, onDone }: { trip: Trip; settings: ShuttleSettings; now: number; clash: boolean; onOpen: () => void; onDone: () => void }) {
   const [armed, setArmed] = useState(false);
@@ -444,9 +447,12 @@ function TripRow({ trip: t, settings, now, clash, onOpen, onDone }: { trip: Trip
   const depart = t.rides.map((r) => departState(r, now)).find(Boolean) ?? null;
   const nameOf = useNameOf();
   return (
-    <li className={cx('flex items-stretch overflow-hidden rounded-2xl bg-[var(--d-card)] text-[var(--d-ink)]', clash && 'ring-4 ring-[var(--d-warn)]')} data-trip={t.key}>
-      <button type="button" onClick={onOpen} aria-label={`Apri il viaggio delle ${t.time}, ${roomsWord(t)}${roomsOf(t, nameOf)}`} className="flex min-w-0 flex-1 items-center gap-3 px-3 py-3 text-left active:bg-black/5">
-        <span className="tnum w-[4.6rem] shrink-0 text-[1.75rem] font-black leading-none">{t.time}</span>
+    <li className={cx('flex items-stretch overflow-hidden rounded-2xl bg-[var(--d-card)] text-[var(--d-ink)]', clash && 'ring-4 ring-[var(--d-warn)]', depart && 'blink-row')} data-trip={t.key}>
+      <button type="button" onClick={onOpen} aria-label={`${depart ? `Parti ora, ${departLabel(depart.minutesLeft)}. ` : ''}Apri il viaggio delle ${t.time}, ${roomsWord(t)}${roomsOf(t, nameOf)}`} className="flex min-w-0 flex-1 items-center gap-3 px-3 py-3 text-left active:bg-black/5">
+        <span className="tnum w-[4.6rem] shrink-0 text-[1.75rem] font-black leading-none">
+          {t.time}
+          {depart ? <span className="mt-1 block text-xs font-black">{departLabel(depart.minutesLeft)}</span> : null}
+        </span>
         <span className="flex min-w-0 flex-1 flex-col items-start gap-1">
           {depart ? (
             <span className="blink-place inline-flex min-h-8 max-w-full items-center gap-1 rounded-[1.25rem] px-3 py-1 text-sm font-black leading-tight" aria-label={`Parti ora: pick-up ${pickupOf(t)}`}>
@@ -663,7 +669,7 @@ function TripCard({ trip: t, clash, settings, now, act }: { trip: Trip; clash: R
       <div className="flex items-center justify-between gap-3">
         <p className="tnum text-[4.5rem] font-black leading-none tracking-tight">{t.time}</p>
         {depart ? (
-          // Da 7 minuti prima dell'orario lampeggia finché l'autista non è sul posto.
+          // Da 5 minuti prima dell'orario lampeggia finché l'autista non è sul posto.
           <p className="blink-place shrink-0 rounded-full px-4 py-2 text-lg font-black" role="status" aria-label={`Parti ora: pick-up ${pickupOf(t)} ${departLabel(depart.minutesLeft)}`}>
             Parti ora · {departLabel(depart.minutesLeft)}
           </p>

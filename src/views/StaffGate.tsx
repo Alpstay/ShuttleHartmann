@@ -86,7 +86,7 @@ export function StaffGate({ area, title }: { area?: StaffRole; title?: string })
         compact
         label="Inserisci il PIN"
         hint={area ? STAFF_AREA[area].hint : 'Reception o autista'}
-        maxLength={STAFF_PIN_MAX}
+        length={STAFF_PIN_MAX}
         masked
         submitLabel="Entra"
         busy={busy}

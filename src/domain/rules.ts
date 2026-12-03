@@ -391,9 +391,9 @@ export function normalizeRoom(input: string): string {
 }
 
 /** PIN dello staff: 4 cifre. Reception e autista devono avere PIN diversi (il PIN decide il ruolo). */
-/** Cifre dei PIN nuovi dello staff (i PIN di 4 cifre già impostati funzionano finché non si cambiano). */
-export const STAFF_PIN_MIN = 6;
-export const STAFF_PIN_MAX = 8;
+/** Cifre dei PIN dello staff: 4 (decisione della reception, 23/11/2026; rispecchiato in schema.sql). */
+export const STAFF_PIN_MIN = 4;
+export const STAFF_PIN_MAX = 4;
 
 /** Vero per PIN banali: cifre tutte uguali o in fila, anche a scendere (123456, 987654, 890123). */
 export function isTrivialPin(pin: string): boolean {
@@ -401,9 +401,8 @@ export function isTrivialPin(pin: string): boolean {
 }
 
 export function staffPinProblem(pin: string, otherRolePin: string | null): string | null {
-  if (!new RegExp(`^\\d{${STAFF_PIN_MIN},${STAFF_PIN_MAX}}$`).test(pin)) return `Il PIN deve avere da ${STAFF_PIN_MIN} a ${STAFF_PIN_MAX} cifre.`;
-  if (isTrivialPin(pin)) return 'PIN troppo facile: evita cifre tutte uguali o in fila.';
-  if (otherRolePin !== null && pin === otherRolePin) return 'Reception e autista devono avere PIN diversi.';
+  if (!new RegExp(`^\\d{${STAFF_PIN_MIN},${STAFF_PIN_MAX}}$`).test(pin)) return `Il PIN deve avere ${STAFF_PIN_MAX} cifre.`;
+  if (otherRolePin !== null && pin === otherRolePin) return 'Ogni PIN deve essere diverso.';
   return null;
 }
 
@@ -448,7 +447,7 @@ export function waitState(ride: Pick<Ride, 'arrivedAt'>, settings: Pick<ShuttleS
 }
 
 /** Minuti prima dell'orario in cui l'autista riceve l'avviso di partire per il pick-up. */
-export const DEPART_ALERT_MINUTES = 7;
+export const DEPART_ALERT_MINUTES = 5;
 /** Oltre questo ritardo la corsa non lampeggia più: è una corsa rimasta aperta che la reception deve chiudere. */
 export const DEPART_ALERT_MAX_LATE_MINUTES = 30;
 
@@ -458,7 +457,7 @@ export interface DepartState {
 }
 
 /**
- * Avviso di partenza per l'autista: da 7 minuti prima dell'orario finché non avvisa l'ospite di essere
+ * Avviso di partenza per l'autista: da 5 minuti prima dell'orario finché non avvisa l'ospite di essere
  * arrivato (o la corsa si chiude), al massimo per 30 minuti dopo l'orario. Solo corse di oggi ancora da fare.
  */
 export function departState(

@@ -42,14 +42,16 @@ Pagina: `https://alpstay.github.io/ShuttleHartmann/` (GitHub Pages, file unico `
    impianto) tocca «Inizia il turno» (suono degli avvisi e schermo sempre acceso) e vede **un elenco per
    orario**: ogni viaggio con orario, punto di ritiro colorato, camere con il **nome dell'ospite** («105 Meyer S.»)
    e persone, e a destra la **spunta**
-   per segnarlo fatto (due tocchi, per non sbagliare). Le corse già chiuse restano al loro orario con la
-   spunta verde (o la croce rossa se l'ospite non si è presentato). Le camere con lo stesso orario e lo stesso
+   per segnarlo fatto (due tocchi, per non sbagliare). In cima restano solo i viaggi **da fare**; le corse già
+   chiuse vanno **in coda**, sotto «Corse chiuse», con la spunta verde (o la croce rossa se l'ospite non si è
+   presentato). Le camere con lo stesso orario e lo stesso
    punto di ritiro sono un unico viaggio. **Toccando un viaggio** si apre la scheda grande con un solo
    pulsante alla volta: *Sto andando* (l'ospite legge «arrivo fra 7 minuti»; vale come conferma di lettura)
    → *Sono arrivato* (parte l'attesa di 5 minuti; c'è anche *C'è traffico*) → **Fatto!**; trascorsa l'attesa,
    *Non si è presentato*. Due viaggi nella stessa fascia in posti diversi sono segnalati in arancio.
-   **7 minuti prima dell'orario** suona l'avviso «Parti ora» (suono e vibrazione, una volta per viaggio) e il
-   luogo del pick-up lampeggia, finché l'autista non è sul posto (al massimo 30 minuti dopo l'orario).
+   **5 minuti prima dell'orario** suona l'avviso «Parti ora» (suono e vibrazione, una volta per viaggio) e
+   **tutta la riga del viaggio lampeggia** (crema/arancio, con i minuti che mancano sotto l'orario), finché
+   l'autista non è sul posto (al massimo 30 minuti dopo l'orario).
    Una corsa cancellata dall'ospite o annullata dalla reception compare in un avviso rosso con allarme.
    **Nomi degli ospiti**: arrivano dalle presenze cifrate, come in reception. Sul telefono del mezzo si
    inserisce una volta la password presenze (nella schermata «Inizia il turno»; è facoltativa: senza, l'autista
@@ -90,12 +92,17 @@ GitHub Pages  index.html ◀── reception (password presenze, rilettura ogni 
 
 ## Sicurezza
 
-- **PIN dello staff** (dal 23/11/2026, scelta della reception): 4 cifre. Un PIN per la reception e uno per
-  ogni autista (Autista 1, 2, 3), tutti diversi tra loro: il PIN dice chi entra. Il server rifiuta PIN di
-  lunghezza diversa o già usati da un altro. Con 4 cifre la protezione sono i limiti ai tentativi qui sotto:
-  conviene evitare PIN come 1111 o 1234, che sono i primi che un estraneo prova.
-  *Da completare nella pagina*: *Impostazioni → Accessi* mostra ancora un solo autista e chiede 6–8 cifre
-  (versione della pagina del 19/10); finché non si aggiorna, i PIN si impostano dall'SQL Editor (sotto).
+- **PIN dello staff** (dal 23/11/2026, scelta della reception): 4 cifre. Ogni persona della reception e ogni
+  autista può avere il suo PIN (fino a 20 per ruolo, con un nome facoltativo), tutti diversi tra loro: il PIN
+  dice chi entra. Il server rifiuta PIN di lunghezza diversa o già usati da un altro. Con 4 cifre la
+  protezione sono i limiti ai tentativi qui sotto: conviene evitare PIN come 0000 o 1234, che sono i primi
+  che un estraneo prova. L'accesso parte da solo alla quarta cifra.
+- **Gestione dei PIN** (solo reception): *Impostazioni → Accessi → «Gestisci i PIN dello staff»* apre la
+  pagina `pin/` (`alpstay.github.io/ShuttleHartmann/pin/`), che usa la sessione della reception già aperta
+  (altrimenti chiede il PIN della reception). Da lì si aggiunge, si modifica (nome e/o nuovo PIN) e si
+  cancella un PIN. Un PIN nuovo scollega i dispositivi entrati con quello vecchio; non si può cancellare il
+  PIN con cui si è entrati né l'ultimo PIN della reception. È una pagina a sé, senza build: si modifica e si
+  pubblica anche senza npm.
 - **Tentativi**: 5 PIN errati in 10 minuti bloccano quel dispositivo; 20 errori in un'ora o 50 in 24 ore, da
   qualunque dispositivo, sospendono tutti i nuovi accessi dello staff (chi è già collegato resta dentro).
   La reception vede i tentativi in *Impostazioni → Accessi → PIN errati* e in lista, se sono molti, e può
@@ -181,7 +188,7 @@ colore del testo per la modalità scura) nelle varianti `completo`, `nome` e `si
 - I nomi all'autista valgono quanto il file delle presenze: se l'attività pianificata non gira, gli ospiti
   arrivati dopo l'ultimo aggiornamento compaiono con la sola camera (il nome di chi c'era resta corretto,
   perché l'abbinamento è per prenotazione).
-- L'avviso «Parti ora» scatta 7 minuti prima per tutti gli impianti (`DEPART_ALERT_MINUTES` in
+- L'avviso «Parti ora» scatta 5 minuti prima per tutti gli impianti (`DEPART_ALERT_MINUTES` in
   `src/domain/rules.ts`). Per Col Raiser e Monte Pana (S. Cristina) il tragitto dall'hotel è più lungo:
   se serve, il passo successivo è un anticipo per impianto nelle *Impostazioni*.
 - Gli impianti iniziali (Seceda, Alpe di Siusi, Palmer (Campetti scuola), Col Raiser (Gardena Ronda/Saslong),
