@@ -60,13 +60,14 @@ export function StaffGate({ area, title }: { area?: StaffRole; title?: string })
   // Dispositivo collegato all'altra area (es. il telefono dell'autista che apre l'indirizzo della reception).
   const otherRole = user && area && user.role !== area ? user.role : null;
 
+  // Schermata compatta: logo piccolo e tastierino ridotto, così sul telefono non serve scorrere.
   return (
-    <main className="flex min-h-full flex-col items-center gap-6 bg-bg px-4 py-10">
-      <div className="flex flex-col items-center gap-5 text-center">
-        <AlpstayLogo variant="completo" title="AlpStay · Be free. Stay true" className="h-auto w-52 text-fg" />
+    <main className="flex min-h-full flex-col items-center gap-4 bg-bg px-4 py-5">
+      <div className="flex flex-col items-center gap-3 text-center">
+        <AlpstayLogo variant="completo" title="AlpStay · Be free. Stay true" className="h-auto w-28 text-fg" />
         <div>
           <p className="eyebrow">Chalet Hotel Hartmann</p>
-          <h1 className="flex items-center justify-center gap-2 text-3xl text-gold">
+          <h1 className="flex items-center justify-center gap-2 text-2xl text-gold">
             <Lock size={22} aria-hidden /> {heading}
           </h1>
         </div>
@@ -82,6 +83,7 @@ export function StaffGate({ area, title }: { area?: StaffRole; title?: string })
       ) : null}
       <PinPad
         id="staff-pin"
+        compact
         label="Inserisci il PIN"
         hint={area ? STAFF_AREA[area].hint : 'Reception o autista'}
         maxLength={STAFF_PIN_MAX}
