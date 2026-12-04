@@ -18,7 +18,7 @@ import { addDays, romeDate } from '../domain/time';
 import type { DriverMessageKind, Ride, RideStatus, ShuttleSettings } from '../domain/types';
 import { PresenceError, type PresenceErrorCode } from '../presence/presence';
 import { destinationColor, hasMeetingPoint, mapHref } from '../ui/destinations';
-import { Countdown, chime, cx, unlockSound, useApp, useNow, useToast, useWakeLock, vibrate } from '../ui/kit';
+import { Countdown, chime, cx, unlockSound, useApp, useNow, useToast, useWakeLock } from '../ui/kit';
 import { AlpstayLogo } from '../ui/Logo';
 
 interface Alert {
@@ -44,6 +44,10 @@ const ALERT_PREFIX: Record<Alert['tone'], string> = {
 type Act = (fn: () => Promise<unknown>, ok?: string) => Promise<void>;
 
 /** Punto di ritiro, punti di arrivo e camere di un viaggio, in parole semplici. */
+// «Parti ora» suona all'avviso e poi ogni 20 secondi finché l'autista non tocca OK: 3 volte in tutto.
+const DEPART_RINGS = 3;
+const DEPART_REPEAT_MS = 20_000;
+
 const pickupOf = (t: Trip): string => (t.pickup === HOTEL_PICKUP ? 'Hotel' : (t.rides[0]?.destinationName ?? t.pickup));
 const dropsOf = (t: Trip): { id: string; name: string }[] =>
   t.direction === 'ritorno'
@@ -109,7 +113,7 @@ export function DriverView({ onSignOut }: { onSignOut?: () => void }) {
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [showTomorrow, setShowTomorrow] = useState(false);
   const [toast, showToast] = useToast();
-  useWakeLock(started); // schermo sempre acceso durante il turno
+  const screenOn = useWakeLock(started); // schermo sempre acceso durante il turno
   const soundOn = useRef(false);
 
   // Nomi degli ospiti dalle presenze (oggi e domani), riletti ogni 5 minuti come in reception.
@@ -184,8 +188,8 @@ export function DriverView({ onSignOut }: { onSignOut?: () => void }) {
         if (fresh.length) {
           setAlerts((x) => [...fresh, ...x].slice(0, 3));
           // Una cancellazione suona come allarme: l'autista potrebbe essere già in viaggio.
-          if (soundOn.current) chime(fresh.some((f) => f.tone === 'annullata') ? 'allarme' : 'nuova');
-          else vibrate(fresh.some((f) => f.tone === 'annullata') ? [200, 100, 200, 100, 200] : undefined);
+          // chime vibra sempre e suona se il suono è attivo.
+          chime(fresh.some((f) => f.tone === 'annullata') ? 'autista-annullata' : 'autista-nuova');
         }
       }
       list.forEach((r) => seen.set(r.id, r.status));
@@ -238,9 +242,21 @@ export function DriverView({ onSignOut }: { onSignOut?: () => void }) {
     }
     if (!fresh.length) return;
     setAlerts((x) => [...fresh, ...x.filter((a) => !fresh.some((f) => f.id === a.id))].slice(0, 3));
-    if (soundOn.current) chime('partenza');
-    else vibrate([300, 120, 300, 120, 300]);
+    chime('partenza');
   }, [started, trips, now]);
+
+  // «Parti ora» si ripete ogni 20 secondi finché l'autista non tocca OK (al massimo 3 volte in tutto).
+  const departPending = alerts.some((a) => a.tone === 'partenza');
+  useEffect(() => {
+    if (!departPending) return;
+    let rings = 1;
+    const id = window.setInterval(() => {
+      rings += 1;
+      chime('partenza');
+      if (rings >= DEPART_RINGS) window.clearInterval(id);
+    }, DEPART_REPEAT_MS);
+    return () => window.clearInterval(id);
+  }, [departPending]);
   const askPassword = !!presence?.needsPassword && (namesError === 'password_mancante' || namesError === 'password_errata');
 
   if (!settings) return <div className="driver-theme min-h-full p-6 text-[var(--d-on-bg-soft)]">Caricamento…</div>;
@@ -268,8 +284,19 @@ export function DriverView({ onSignOut }: { onSignOut?: () => void }) {
         >
           <Play size={26} fill="currentColor" /> Inizia il turno
         </button>
+        {/* Prova del suono «Parti ora»: serve per alzare il volume prima del turno. */}
+        <button
+          type="button"
+          onClick={() => {
+            soundOn.current = unlockSound();
+            chime('partenza');
+          }}
+          className="inline-flex min-h-12 items-center gap-2 rounded-full bg-white/10 px-5 text-base font-bold text-[var(--d-cream)]"
+        >
+          <BellRing size={20} aria-hidden /> Prova il suono
+        </button>
         <p className="max-w-xs text-sm text-[var(--d-on-bg-soft)]">
-          Attiva il suono degli avvisi e tiene lo schermo acceso. {DEPART_ALERT_MINUTES} minuti prima di ogni corsa suona «Parti ora» e la corsa lampeggia in cima all'elenco. Tieni la pagina aperta durante il turno.
+          Attiva il suono degli avvisi e tiene lo schermo acceso. {DEPART_ALERT_MINUTES} minuti prima di ogni corsa suona «Parti ora» (si ripete finché non tocchi OK) e la corsa lampeggia in cima all'elenco. Alza il volume al massimo, su iPhone togli il silenzioso, e non bloccare il telefono: a schermo spento la pagina non può suonare.
         </p>
         {askPassword && presence ? (
           <NamesPassword
@@ -303,6 +330,13 @@ export function DriverView({ onSignOut }: { onSignOut?: () => void }) {
       </header>
 
       {toast}
+
+      {/* Lo schermo non resta acceso da solo (telefono o browser non lo consentono): a schermo spento niente avvisi. */}
+      {screenOn ? null : (
+        <p className="mx-4 mt-3 rounded-2xl bg-[var(--d-warn)] px-3.5 py-2.5 text-sm font-black text-[var(--d-ink)]" role="status">
+          Lo schermo può spegnersi da solo: tienilo acceso. A schermo spento gli avvisi non suonano.
+        </p>
+      )}
 
       {alerts.length ? (
         <div className="flex flex-col gap-2 px-4 pt-3" aria-live="assertive">

@@ -72,26 +72,74 @@ export function vibrate(pattern: number[] = [120, 80, 120]): void {
   }
 }
 
-export type ChimeKind = 'nuova' | 'aggiornamento' | 'allarme' | 'partenza';
+/** Avvisi discreti (reception, ospite) e avvisi forti dell'autista, che deve sentirli in macchina. */
+export type ChimeKind = 'nuova' | 'aggiornamento' | 'allarme' | 'partenza' | 'autista-nuova' | 'autista-annullata';
 
-const CHIME_NOTES: Record<ChimeKind, number[]> = {
+type SoftChime = 'nuova' | 'aggiornamento' | 'allarme';
+type LoudChime = Exclude<ChimeKind, SoftChime>;
+
+const CHIME_NOTES: Record<SoftChime, number[]> = {
   nuova: [880, 1175],
   aggiornamento: [988],
   allarme: [660, 660, 660],
-  // «Parti ora»: arpeggio ascendente ripetuto due volte, diverso da tutti gli altri avvisi.
-  partenza: [523, 659, 784, 1047, 523, 659, 784, 1047],
 };
 
+/**
+ * Avvisi dell'autista: onda quadra a volume pieno (il segnale più forte possibile senza distorsione), toni
+ * acuti tra 1,5 e 2 kHz che gli altoparlanti dei telefoni rendono meglio, ripetuti per qualche secondo.
+ * Il volume massimo resta quello del telefono (volume multimediale).
+ */
+const LOUD_CHIMES: Record<LoudChime, { notes: number[]; step: number; len: number; cycles: number }> = {
+  // «Parti ora»: due toni alternati alto-basso, tipo sveglia, per circa 5 secondi.
+  partenza: { notes: [2093, 1568, 2093, 1568], step: 0.16, len: 0.13, cycles: 5 },
+  'autista-nuova': { notes: [1568, 2093], step: 0.22, len: 0.18, cycles: 2 },
+  'autista-annullata': { notes: [988, 784, 988, 784], step: 0.3, len: 0.26, cycles: 2 },
+};
+
+const LOUD_GAIN = 0.95;
+const LOUD_PAUSE = 0.3; // secondi di pausa tra un giro e l'altro
+
+/** Vibrazione: il browser non regola la forza, solo la durata; impulsi lunghi si sentono di più. */
 const CHIME_VIBRATION: Record<ChimeKind, number[]> = {
   nuova: [120, 80, 120],
   aggiornamento: [120, 80, 120],
   allarme: [200, 100, 200, 100, 200],
-  partenza: [300, 120, 300, 120, 300],
+  partenza: [1000, 250, 1000, 250, 1000, 250, 1000],
+  'autista-nuova': [600, 200, 600],
+  'autista-annullata': [800, 200, 800, 200, 800],
 };
+
+function isLoud(kind: ChimeKind): kind is LoudChime {
+  return kind in LOUD_CHIMES;
+}
 
 export function chime(kind: ChimeKind = 'nuova'): void {
   vibrate(CHIME_VIBRATION[kind]);
   if (!audioCtx) return;
+  if (isLoud(kind)) {
+    const ctx = audioCtx;
+    void ctx.resume();
+    const { notes, step, len, cycles } = LOUD_CHIMES[kind];
+    const cycle = notes.length * step + LOUD_PAUSE;
+    const start = ctx.currentTime + 0.02;
+    for (let c = 0; c < cycles; c++) {
+      notes.forEach((f, i) => {
+        const at = start + c * cycle + i * step;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.value = f;
+        gain.gain.setValueAtTime(0.0001, at);
+        gain.gain.exponentialRampToValueAtTime(LOUD_GAIN, at + 0.01);
+        gain.gain.setValueAtTime(LOUD_GAIN, at + len - 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, at + len);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(at);
+        osc.stop(at + len + 0.01);
+      });
+    }
+    return;
+  }
   const notes = CHIME_NOTES[kind];
   const t0 = audioCtx.currentTime;
   notes.forEach((f, i) => {

@@ -49,10 +49,18 @@ Pagina: `https://alpstay.github.io/ShuttleHartmann/` (GitHub Pages, file unico `
    pulsante alla volta: *Sto andando* (l'ospite legge «arrivo fra 7 minuti»; vale come conferma di lettura)
    → *Sono arrivato* (parte l'attesa di 5 minuti; c'è anche *C'è traffico*) → **Fatto!**; trascorsa l'attesa,
    *Non si è presentato*. Due viaggi nella stessa fascia in posti diversi sono segnalati in arancio.
-   **5 minuti prima dell'orario** suona l'avviso «Parti ora» (suono e vibrazione, una volta per viaggio) e
-   **tutta la riga del viaggio lampeggia** (crema/arancio, con i minuti che mancano sotto l'orario), finché
-   l'autista non è sul posto (al massimo 30 minuti dopo l'orario).
+   **5 minuti prima dell'orario** suona l'avviso «Parti ora» e **tutta la riga del viaggio lampeggia**
+   (crema/arancio, con i minuti che mancano sotto l'orario), finché l'autista non è sul posto (al massimo 30
+   minuti dopo l'orario). L'avviso si ripete ogni 20 secondi finché l'autista non tocca OK (3 volte in tutto).
    Una corsa cancellata dall'ospite o annullata dalla reception compare in un avviso rosso con allarme.
+   **Suono e vibrazione dell'autista** (dal 4/12/2026): toni acuti a onda quadra a volume pieno, il segnale
+   più forte che una pagina web può dare (reception e ospiti mantengono i suoni discreti); vibrazione con
+   impulsi lunghi (1 secondo per «Parti ora»). Limiti del browser, non aggirabili da una pagina web:
+   - il volume massimo è quello multimediale del telefono; su iPhone il tasto silenzioso spegne il suono;
+   - **a schermo spento o telefono bloccato la pagina non suona**: per questo durante il turno tiene lo
+     schermo acceso da sola, e se il telefono non lo consente mostra un avviso giallo in cima;
+   - la vibrazione funziona su Android (Chrome); iPhone non la consente alle pagine web.
+   «Prova il suono» nella schermata iniziale serve per alzare il volume prima del turno.
    **Nomi degli ospiti**: arrivano dalle presenze cifrate, come in reception. Sul telefono del mezzo si
    inserisce una volta la password presenze (nella schermata «Inizia il turno»; è facoltativa: senza, l'autista
    vede le sole camere). Il nome si abbina solo con il `reservation_id` di Slope della corsa: una corsa senza
