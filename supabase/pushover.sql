@@ -3,8 +3,8 @@
 --
 -- Perché: una pagina web non può suonare a telefono bloccato o in tasca. Una notifica Pushover sì.
 -- Cosa manda:
---   🆕 nuova corsa e ❌ corsa annullata → all'autista di turno (scelto dalla reception per oggi) o, se
---      nessuno è di turno, a tutti gli autisti con Pushover; anche alla reception con Pushover (senza allarme);
+--   🆕 nuova corsa e ❌ corsa annullata → a chi guida oggi (cambio del giorno, o programma settimanale nella
+--      pagina dei PIN; se nessuno, a tutti gli autisti con Pushover); anche alla reception (senza allarme);
 --   🚐 PARTI ORA 5 minuti prima di un viaggio ancora da confermare → solo autisti, priorità EMERGENZA:
 --      suona di nuovo ogni 30 secondi finché l'autista non tocca «Conferma» o «Sto andando» nell'app
 --      (al massimo 10 minuti).
@@ -42,8 +42,9 @@ as $$
   select decrypted_secret from vault.decrypted_secrets where name = 'shuttle_pushover_token' order by created_at desc limit 1
 $$;
 
--- Destinatari (codici separati da virgola, al massimo 50): 'autisti' = di turno oggi se ha Pushover,
--- altrimenti tutti gli autisti con Pushover; 'reception' = la reception con Pushover.
+-- Destinatari (codici separati da virgola, al massimo 50). 'autisti': 1) l'autista scelto a mano per oggi
+-- («Di turno oggi»), 2) altrimenti chi guida oggi secondo il programma settimanale, 3) se nessuno, tutti gli
+-- autisti con Pushover (una corsa non resta mai senza avviso). 'reception' = la reception con Pushover.
 create or replace function public.shuttle_push_users(p_who text)
 returns text
 language sql stable security definer
@@ -55,11 +56,19 @@ as $$
       join public.shuttle_access a on a.role = 'autista' and a.slot = st.duty_slot
      where st.duty_date = (now() at time zone 'Europe/Rome')::date and a.pushover_user is not null
   )
+  , week as (
+    select a.pushover_user from public.shuttle_access a
+     where a.role = 'autista' and a.pushover_user is not null
+       and extract(isodow from (now() at time zone 'Europe/Rome'))::smallint = any (coalesce(a.work_days, '{}'))
+  )
   select nullif(string_agg(u, ','), '') from (
     select pushover_user as u from duty where p_who = 'autisti'
     union
+    select pushover_user from week where p_who = 'autisti' and not exists (select 1 from duty)
+    union
     select a.pushover_user from public.shuttle_access a
-     where p_who = 'autisti' and a.role = 'autista' and a.pushover_user is not null and not exists (select 1 from duty)
+     where p_who = 'autisti' and a.role = 'autista' and a.pushover_user is not null
+       and not exists (select 1 from duty) and not exists (select 1 from week)
     union
     select a.pushover_user from public.shuttle_access a
      where p_who = 'reception' and a.role = 'reception' and a.pushover_user is not null

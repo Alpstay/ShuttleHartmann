@@ -99,6 +99,10 @@ alter table public.shuttle_access add constraint shuttle_access_slot_check check
 alter table public.shuttle_access add column if not exists pushover_user text;
 alter table public.shuttle_access drop constraint if exists shuttle_access_pushover_check;
 alter table public.shuttle_access add constraint shuttle_access_pushover_check check (pushover_user ~ '^[A-Za-z0-9]{30}$');
+-- 07/12/2026: giorni in cui l'autista guida (1 = lunedì … 7 = domenica, come isodow). Null = nessun programma.
+alter table public.shuttle_access add column if not exists work_days smallint[];
+alter table public.shuttle_access drop constraint if exists shuttle_access_work_days_check;
+alter table public.shuttle_access add constraint shuttle_access_work_days_check check (work_days <@ array[1,2,3,4,5,6,7]::smallint[]);
 
 -- Dispositivi collegati: utente (anonimo) di Supabase Auth che ha inserito un PIN valido.
 -- slot = con quale PIN del ruolo è entrato (Reception 1, Autista 2…).
@@ -536,6 +540,8 @@ begin
                               where s.user_id = auth.uid() and s.role = a.role and s.slot = a.slot),
              -- Pushover: solo se c'è il codice (mai il codice stesso) e chi è di turno oggi.
              'push', a.pushover_user is not null,
+             'workDays', coalesce(to_json(a.work_days), '[]'::json),
+             'workingToday', a.role = 'autista' and extract(isodow from (now() at time zone 'Europe/Rome'))::smallint = any (coalesce(a.work_days, '{}')),
              'duty', a.role = 'autista' and exists (select 1 from public.shuttle_settings st
                        where st.duty_slot = a.slot and st.duty_date = (now() at time zone 'Europe/Rome')::date))
            order by a.role desc, a.slot)
@@ -565,7 +571,31 @@ begin
 end
 $$;
 
--- Autista di turno oggi (solo reception): riceve lui gli avvisi. p_slot null = nessuno (avvisi a tutti gli autisti).
+-- Programma settimanale di un autista (solo reception): giorni 1 = lunedì … 7 = domenica.
+create or replace function public.shuttle_pin_set_days(p_role text, p_slot int, p_days int[])
+returns json
+language plpgsql security definer
+set search_path = public, pg_temp
+as $$
+declare
+  d smallint[] := (select coalesce(array_agg(distinct x order by x), '{}') from unnest(coalesce(p_days, '{}')) x);
+begin
+  perform public.shuttle_require_staff(array['reception']);
+  if p_role <> 'autista' then
+    raise exception 'non_valida:Il programma dei giorni vale solo per gli autisti.' using errcode = 'P0001';
+  end if;
+  if not d <@ array[1,2,3,4,5,6,7]::smallint[] then
+    raise exception 'non_valida:Giorni non validi.' using errcode = 'P0001';
+  end if;
+  update public.shuttle_access set work_days = d, updated_at = now() where role = p_role and slot = p_slot;
+  if not found then
+    raise exception 'non_valida:PIN non trovato.' using errcode = 'P0001';
+  end if;
+  return json_build_object('role', p_role, 'slot', p_slot, 'workDays', d);
+end
+$$;
+
+-- Autista di turno oggi (solo reception): cambio del giorno, vince sul programma. p_slot null = segue il programma.
 create or replace function public.shuttle_set_duty(p_slot int)
 returns json
 language plpgsql security definer
@@ -1290,7 +1320,7 @@ declare
   staff_fns text[] := array['shuttle_role', 'shuttle_save_settings', 'shuttle_enable_room', 'shuttle_sync_rooms',
                             'shuttle_revoke_stay', 'shuttle_staff_login', 'shuttle_staff_logout', 'shuttle_set_pin',
                             'shuttle_staff_devices', 'shuttle_disconnect',
-                            'shuttle_pins_list', 'shuttle_pin_save', 'shuttle_pin_delete', 'shuttle_pin_set_push', 'shuttle_set_duty',
+                            'shuttle_pins_list', 'shuttle_pin_save', 'shuttle_pin_delete', 'shuttle_pin_set_push', 'shuttle_pin_set_days', 'shuttle_set_duty',
                             'shuttle_pin_failures_info', 'shuttle_clear_pin_failures',
                             'shuttle_reception_create_ride', 'shuttle_cancel_ride', 'shuttle_set_charge',
                             'shuttle_driver_message', 'shuttle_driver_mark_read', 'shuttle_driver_done', 'shuttle_driver_no_show',

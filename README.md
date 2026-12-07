@@ -160,9 +160,10 @@ GitHub Pages  index.html ◀── reception (password presenze, rilettura ogni 
 Una pagina web non suona a telefono bloccato o in tasca: il server manda anche notifiche Pushover
 (`supabase/pushover.sql`, script a sé da lanciare dopo `schema.sql`, rilanciabile).
 
-- 🆕 **nuova corsa** e ❌ **corsa annullata**: all'**autista di turno oggi** (scelto dalla reception nella
-  pagina dei PIN) oppure, se nessuno è di turno, a tutti gli autisti con Pushover; anche alla reception con
-  Pushover, senza allarme.
+- 🆕 **nuova corsa** e ❌ **corsa annullata**: a **chi guida oggi**. Ordine: 1) «Di turno oggi» (cambio del
+  giorno, pagina dei PIN), 2) programma settimanale (giorni spuntati sotto ogni autista, `work_days`,
+  1 = lunedì … 7 = domenica), 3) se nessuno, tutti gli autisti con Pushover. Anche alla reception con
+  Pushover, senza allarme. «PARTI ORA» segue la stessa regola.
 - 🚐 **PARTI ORA** 5 minuti prima di un viaggio ancora da confermare: solo autisti, priorità emergenza
   (sirena ripetuta ogni 30 secondi per al massimo 10 minuti) finché l'autista non tocca «Conferma» in
   Pushover o «Sto andando» nell'app (l'app ferma l'allarme da sola, tag per corsa).

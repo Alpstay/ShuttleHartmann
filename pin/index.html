@@ -68,6 +68,10 @@
       input.key { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 15px; }
       .check { flex-direction: row; align-items: center; gap: 8px; font-size: 14px; color: var(--fg); }
       .check input { width: 20px; min-height: 20px; }
+      .week { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+      .week button { min-height: 40px; min-width: 40px; padding: 0 8px; border-radius: 10px; font-size: 14px; }
+      .week button[aria-pressed="true"] { background: var(--ok); border-color: var(--ok); color: #fff; }
+      .week span { font-size: 13px; color: var(--muted); font-weight: 700; margin-right: 4px; }
       button { font: inherit; font-weight: 700; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); min-height: 44px; padding: 0 14px; cursor: pointer; }
       button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
       button:disabled { opacity: .5; cursor: not-allowed; }
@@ -115,7 +119,7 @@
       <div id="manage" class="hidden">
         <section aria-labelledby="h-intro">
           <p id="h-intro" class="muted">Ogni persona può avere il suo PIN di 4 cifre: il PIN dice chi entra. Tutti i PIN devono essere diversi. Con un PIN nuovo i dispositivi entrati con quello vecchio escono; cancellando un PIN escono tutti i suoi dispositivi.</p>
-          <p class="muted"><b>Avvisi sul telefono (Pushover):</b> chi ha il codice Pushover riceve gli avvisi delle corse anche a telefono bloccato. Gli avvisi vanno all'<b>autista di turno oggi</b>; se nessuno è di turno, a tutti gli autisti con Pushover. La reception con Pushover riceve nuove corse e annullamenti, senza allarme.</p>
+          <p class="muted"><b>Avvisi sul telefono (Pushover):</b> chi ha il codice Pushover riceve gli avvisi delle corse anche a telefono bloccato. Gli avvisi vanno a <b>chi guida oggi</b> secondo i giorni spuntati sotto ogni autista (verde = guida). «Di turno oggi» serve per i cambi del giorno e vince sul programma solo per oggi. Se oggi non guida nessuno, gli avvisi vanno a tutti gli autisti con Pushover. La reception con Pushover riceve nuove corse e annullamenti, senza allarme.</p>
         </section>
         <section aria-labelledby="h-reception" style="margin-top:20px">
           <h2 id="h-reception">Reception</h2>
@@ -315,7 +319,7 @@
                 btn.disabled = true;
                 try {
                   await rpc('shuttle_set_duty', { p_slot: p.duty ? null : p.slot });
-                  say(p.duty ? 'Nessun autista di turno: gli avvisi vanno a tutti gli autisti con Pushover.' : `${titleOf(p)} è di turno oggi: gli avvisi vanno a lui.${p.push ? '' : ' Attenzione: non ha ancora il codice Pushover.'}`, p.duty || p.push ? 'ok' : 'bad');
+                  say(p.duty ? 'Cambio tolto: oggi vale di nuovo il programma della settimana.' : `${titleOf(p)} è di turno oggi: gli avvisi vanno solo a lui.${p.push ? '' : ' Attenzione: non ha ancora il codice Pushover.'}`, p.duty || p.push ? 'ok' : 'bad');
                   load();
                 } catch (e) { say(errorText(e.message), 'bad'); btn.disabled = false; }
               } }, p.duty ? '✓ Di turno oggi' : 'Di turno oggi')
@@ -329,6 +333,25 @@
                 btn.disabled = false;
               } }, 'Prova avviso')
           : null;
+        // Programma settimanale (solo autisti): un tocco per giorno, salvato subito.
+        const DAYS = ['L', 'M', 'M', 'G', 'V', 'S', 'D'];
+        const DAY_NAMES = ['lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato', 'domenica'];
+        const days = new Set(p.workDays || []);
+        const week = p.role === 'autista'
+          ? h('div', { class: 'week', role: 'group', 'aria-label': `Giorni in cui guida ${titleOf(p)}` },
+              h('span', null, 'Guida:'),
+              DAYS.map((d, i) => h('button', { type: 'button', 'aria-pressed': days.has(i + 1) ? 'true' : 'false', 'aria-label': DAY_NAMES[i], title: DAY_NAMES[i], onclick: async (ev) => {
+                  const btn = ev.currentTarget;
+                  const next = new Set(days);
+                  next.has(i + 1) ? next.delete(i + 1) : next.add(i + 1);
+                  btn.disabled = true;
+                  try {
+                    await rpc('shuttle_pin_set_days', { p_role: p.role, p_slot: p.slot, p_days: [...next] });
+                    say(`${titleOf(p)}: ${next.has(i + 1) ? 'guida' : 'libero'} ${i === 6 ? 'la' : 'il'} ${DAY_NAMES[i]}.`, 'ok');
+                    load();
+                  } catch (e) { say(errorText(e.message), 'bad'); btn.disabled = false; }
+                } }, d)))
+          : null;
         return h('li', { class: 'card', 'data-pin': `${p.role}-${p.slot}` },
           h('div', { class: 'row' },
             h('div', { class: 'who' },
@@ -336,12 +359,13 @@
               h('span', { class: 'muted' }, h('span', { class: 'dots', 'aria-label': 'PIN nascosto' }, '••••'), ' · ', devices),
               h('span', { class: 'badges' },
                 p.push ? h('span', { class: 'tag ok' }, '🔔 Pushover') : h('span', { class: 'tag off' }, 'senza Pushover'),
-                p.duty ? h('span', { class: 'tag duty' }, 'di turno oggi') : null)),
+                p.duty ? h('span', { class: 'tag duty' }, 'di turno oggi (cambio)') : (p.workingToday ? h('span', { class: 'tag ok' }, 'guida oggi') : (p.role === 'autista' && (p.workDays || []).length ? h('span', { class: 'tag off' }, 'libero oggi') : null)))),
             h('div', { class: 'btns' },
               duty,
               test,
               h('button', { type: 'button', onclick: () => { openForm = key; render(); } }, 'Modifica'),
-              del)));
+              del)),
+          week);
       }
 
       function render() {

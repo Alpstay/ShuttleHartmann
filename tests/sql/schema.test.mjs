@@ -298,6 +298,15 @@ ok((await db.query(`select duty_slot, duty_date from public.shuttle_settings whe
 await expectError(as('authenticated', DEV_R3, `select public.shuttle_set_duty(9)`), 'non_valida:Autista non trovato', 'turno a un autista che non c’è: rifiutato');
 await expectError(as('authenticated', DEV_D, `select public.shuttle_set_duty(1)`), 'non_autorizzato', 'l’autista non sceglie il turno');
 ok((await one('authenticated', DEV_R3, `select public.shuttle_pin_set_push('autista', 1, '') j`)).j.push === false, 'codice Pushover tolto');
+// Programma settimanale
+const dow = Number((await db.query(`select extract(isodow from (now() at time zone 'Europe/Rome'))::int d`)).rows[0].d);
+ok(JSON.stringify((await one('authenticated', DEV_R3, `select public.shuttle_pin_set_days('autista', 1, array[7,1,1,2]) j`)).j.workDays) === '[1,2,7]', 'giorni salvati in ordine, senza doppioni');
+await one('authenticated', DEV_R3, `select public.shuttle_pin_set_days('autista', 2, array[$1::int]) j`, [dow]);
+const pw = await pins3();
+ok(pw.find((p) => p.role === 'autista' && p.slot === 2).workingToday === true, 'chi ha oggi spuntato guida oggi');
+await expectError(as('authenticated', DEV_R3, `select public.shuttle_pin_set_days('autista', 1, array[8])`), 'non_valida:Giorni non validi', 'giorno 8 rifiutato');
+await expectError(as('authenticated', DEV_R3, `select public.shuttle_pin_set_days('reception', 2, array[1])`), 'non_valida:Il programma dei giorni vale solo per gli autisti', 'niente programma per la reception');
+await expectError(as('authenticated', DEV_D, `select public.shuttle_pin_set_days('autista', 1, array[1])`), 'non_autorizzato', 'l’autista non cambia il programma');
 await expectError(as('authenticated', DEV_D, `select public.shuttle_pins_list()`), 'non_autorizzato', 'l’autista non vede i PIN');
 await expectError(as('anon', null, `select public.shuttle_pins_list()`), 'permission denied', 'anonimi: niente elenco PIN');
 // ripristino per i controlli successivi: reception con il PIN iniziale sul dispositivo DEV_R
