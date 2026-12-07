@@ -278,6 +278,26 @@ await db.exec(`insert into auth.users (id) values ('${DEV_R3}');`);
 await as('authenticated', DEV_R3, `select public.shuttle_staff_login('7272')`);
 await as('authenticated', DEV_R3, `select public.shuttle_pin_delete('reception', 1)`);
 await expectError(as('authenticated', DEV_R3, `select public.shuttle_pin_delete('reception', 2)`), 'non_valida:Non puoi cancellare il PIN con cui sei entrato', 'ultimo PIN reception: non si cancella');
+// Codice Pushover e autista di turno (07/12/2026)
+const pins3 = async () => (await one('authenticated', DEV_R3, `select public.shuttle_pins_list() j`)).j;
+const PUSH_KEY = 'uQiRzpo4DXghDmr9QzzfQu27cmVRsG';
+await expectError(as('authenticated', DEV_R3, `select public.shuttle_pin_set_push('autista', 1, 'corto')`), 'non_valida:Il codice Pushover', 'codice Pushover scritto male rifiutato');
+ok((await one('authenticated', DEV_R3, `select public.shuttle_pin_set_push('autista', 1, $1) j`, [' ' + PUSH_KEY + ' '])).j.push === true, 'codice Pushover salvato (spazi tolti)');
+const pp = await pins3();
+ok(pp.find((p) => p.role === 'autista' && p.slot === 1).push === true && pp.find((p) => p.role === 'autista' && p.slot === 2).push === false, 'elenco: chi ha Pushover');
+ok(!JSON.stringify(pp).includes(PUSH_KEY), 'il codice Pushover non torna mai nell’elenco');
+await expectError(as('authenticated', DEV_R3, `select public.shuttle_pin_set_push('autista', 19, $1)`, [PUSH_KEY]), 'non_valida:PIN non trovato', 'codice per un PIN che non c’è: rifiutato');
+await expectError(as('authenticated', DEV_D, `select public.shuttle_pin_set_push('autista', 1, $1)`, [PUSH_KEY]), 'non_autorizzato', 'l’autista non cambia i codici Pushover');
+ok((await one('authenticated', DEV_R3, `select public.shuttle_set_duty(2) j`)).j.slot === 2, 'autista 2 di turno oggi');
+const pd = await pins3();
+ok(pd.filter((p) => p.duty).map((p) => `${p.role}${p.slot}`).join() === 'autista2', 'elenco: un solo autista di turno');
+await db.query(`update public.shuttle_settings set duty_date = current_date - 1 where id = 1`);
+ok((await pins3()).every((p) => !p.duty), 'il turno vale solo per il giorno scelto');
+await one('authenticated', DEV_R3, `select public.shuttle_set_duty(null) j`);
+ok((await db.query(`select duty_slot, duty_date from public.shuttle_settings where id = 1`)).rows[0].duty_slot === null, 'nessuno di turno');
+await expectError(as('authenticated', DEV_R3, `select public.shuttle_set_duty(9)`), 'non_valida:Autista non trovato', 'turno a un autista che non c’è: rifiutato');
+await expectError(as('authenticated', DEV_D, `select public.shuttle_set_duty(1)`), 'non_autorizzato', 'l’autista non sceglie il turno');
+ok((await one('authenticated', DEV_R3, `select public.shuttle_pin_set_push('autista', 1, '') j`)).j.push === false, 'codice Pushover tolto');
 await expectError(as('authenticated', DEV_D, `select public.shuttle_pins_list()`), 'non_autorizzato', 'l’autista non vede i PIN');
 await expectError(as('anon', null, `select public.shuttle_pins_list()`), 'permission denied', 'anonimi: niente elenco PIN');
 // ripristino per i controlli successivi: reception con il PIN iniziale sul dispositivo DEV_R

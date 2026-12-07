@@ -155,31 +155,28 @@ GitHub Pages  index.html ◀── reception (password presenze, rilettura ogni 
    suo PIN sul telefono del mezzo, inserisce una volta la password presenze per i nomi degli ospiti e attiva
    suono e schermo acceso.
 
-## Avvisi Telegram per gli autisti (dal 07/12/2026)
+## Avvisi Pushover sul telefono (dal 07/12/2026)
 
-Una pagina web non suona a telefono bloccato o in tasca. Per questo il server manda anche un messaggio a un
-gruppo Telegram degli autisti (`supabase/telegram.sql`, script a sé da lanciare dopo `schema.sql`):
+Una pagina web non suona a telefono bloccato o in tasca: il server manda anche notifiche Pushover
+(`supabase/pushover.sql`, script a sé da lanciare dopo `schema.sql`, rilanciabile).
 
-- 🆕 **nuova corsa** (dall'ospite o dalla reception) e ❌ **corsa annullata**, una volta per corsa;
-- 🚐 **PARTI ORA** 5 minuti prima di un viaggio ancora da confermare (fino a 30 minuti di ritardo), un
-  messaggio per viaggio con tutte le camere; non arriva se l'autista ha già toccato «Sto andando».
-- Nei messaggi solo orario, percorso, punto di ritiro, camere e persone: **mai nomi né note**. In fondo il
-  link all'area autista.
-- Funziona con `pg_net` (invio) e `pg_cron` (controllo ogni minuto), inclusi nel piano gratuito di
-  Supabase. Un errore di Telegram non blocca mai una prenotazione.
-- **Token del bot e gruppo stanno nel Vault di Supabase** (cifrati), mai nel repository. Le funzioni
-  `shuttle_telegram_*` non sono raggiungibili dall'app né da Internet: solo SQL Editor, trigger e cron.
+- 🆕 **nuova corsa** e ❌ **corsa annullata**: all'**autista di turno oggi** (scelto dalla reception nella
+  pagina dei PIN) oppure, se nessuno è di turno, a tutti gli autisti con Pushover; anche alla reception con
+  Pushover, senza allarme.
+- 🚐 **PARTI ORA** 5 minuti prima di un viaggio ancora da confermare: solo autisti, priorità emergenza
+  (sirena ripetuta ogni 30 secondi per al massimo 10 minuti) finché l'autista non tocca «Conferma» in
+  Pushover o «Sto andando» nell'app (l'app ferma l'allarme da sola, tag per corsa).
+- Fuori servizio (da 30 minuti dopo la fine a 1 ora prima dell'inizio, orari delle Impostazioni) i messaggi
+  arrivano muti.
+- Solo orario, percorso, camere e persone: **mai nomi né note**. Un errore di Pushover non blocca mai una
+  prenotazione. Token dell'applicazione nel **Vault** di Supabase, mai nel repository.
+- Codici utente: la reception li incolla nella pagina dei PIN (Modifica → «Codice Pushover»), con «Prova
+  avviso» e «Di turno oggi». Il codice non torna mai indietro nell'elenco (solo «🔔 Pushover»).
 
-Attivazione (una volta): bot creato con @BotFather, gruppo «Shuttle Hartmann – Autisti» con autisti e bot,
-nel gruppo `/start@NomeDelBot`. Poi nell'SQL Editor: lanciare `supabase/telegram.sql`, poi
-`select * from public.shuttle_telegram_setup('TOKEN-DI-BOTFATHER');` e dopo qualche secondo
-`select * from public.shuttle_telegram_setup();` (collega il gruppo e manda un messaggio di prova).
-Cambiare gruppo o token: rilanciare `shuttle_telegram_setup` con il nuovo valore (`p_chat => '-100…'`).
-Spegnere: `select cron.unschedule('shuttle-telegram');` e
-`drop trigger if exists shuttle_telegram_ride on public.shuttle_rides;`.
-
-Ogni autista: Telegram installato, nel gruppo, suoneria forte per il gruppo, notifiche di Telegram attive
-(anche in «Non disturbare»/«Full immersion»), su Android niente risparmio batteria per Telegram.
+Attivazione: applicazione «Shuttle Hartmann» su pushover.net; nell'SQL Editor `supabase/pushover.sql`, poi
+`select * from public.shuttle_pushover_setup('TOKEN-APPLICAZIONE');`. Licenze: 4,99 $ una tantum per persona
+e piattaforma (pagabili dall'hotel con i crediti di licenza). Spegnere: `select cron.unschedule('shuttle-pushover');`
+e `drop trigger if exists shuttle_push_ride on public.shuttle_rides;`.
 
 ## Programma Impostazioni (reception)
 

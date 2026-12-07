@@ -9,9 +9,11 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link href="https://fonts.googleapis.com/css2?family=Belleza&family=Lato:wght@400;700;900&display=swap" rel="stylesheet" />
     <!--
-      Gestione dei PIN dello staff (solo reception): aggiungi, modifica, cancella. Pagina a sé, senza
-      programmi da costruire: parla con Supabase solo tramite le funzioni shuttle_pins_list,
-      shuttle_pin_save e shuttle_pin_delete, che sul server controllano che chi chiama sia la reception.
+      Gestione dei PIN dello staff (solo reception): aggiungi, modifica, cancella; codice Pushover di ogni
+      persona (avvisi a telefono bloccato) e autista di turno. Pagina a sé, senza programmi da costruire:
+      parla con Supabase solo tramite le funzioni shuttle_pins_list, shuttle_pin_save, shuttle_pin_delete,
+      shuttle_pin_set_push, shuttle_set_duty e shuttle_push_test, che sul server controllano che chi chiama
+      sia la reception.
       Usa la sessione della reception già aperta in questo browser (solo lettura); altrimenti chiede il PIN.
     -->
     <style>
@@ -57,6 +59,15 @@
       .btns { display: flex; gap: 8px; }
       .dots { letter-spacing: .2em; color: var(--muted); font-weight: 900; }
       .tag { border-radius: 999px; background: var(--gold-soft); color: var(--gold-strong); font-size: 12px; font-weight: 700; padding: 2px 8px; }
+      .tag.ok { background: var(--ok-soft); color: var(--ok); }
+      .tag.off { background: var(--surface-2); color: var(--muted); }
+      .tag.duty { background: var(--gold); color: var(--on-gold); }
+      .badges { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+      .btns { flex-wrap: wrap; }
+      .wide { grid-column: 1 / -1; }
+      input.key { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 15px; }
+      .check { flex-direction: row; align-items: center; gap: 8px; font-size: 14px; color: var(--fg); }
+      .check input { width: 20px; min-height: 20px; }
       button { font: inherit; font-weight: 700; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); min-height: 44px; padding: 0 14px; cursor: pointer; }
       button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
       button:disabled { opacity: .5; cursor: not-allowed; }
@@ -104,6 +115,7 @@
       <div id="manage" class="hidden">
         <section aria-labelledby="h-intro">
           <p id="h-intro" class="muted">Ogni persona può avere il suo PIN di 4 cifre: il PIN dice chi entra. Tutti i PIN devono essere diversi. Con un PIN nuovo i dispositivi entrati con quello vecchio escono; cancellando un PIN escono tutti i suoi dispositivi.</p>
+          <p class="muted"><b>Avvisi sul telefono (Pushover):</b> chi ha il codice Pushover riceve gli avvisi delle corse anche a telefono bloccato. Gli avvisi vanno all'<b>autista di turno oggi</b>; se nessuno è di turno, a tutti gli autisti con Pushover. La reception con Pushover riceve nuove corse e annullamenti, senza allarme.</p>
         </section>
         <section aria-labelledby="h-reception" style="margin-top:20px">
           <h2 id="h-reception">Reception</h2>
@@ -235,16 +247,27 @@
         const name = h('input', { id: `${key}-name`, maxlength: 40, autocomplete: 'off', placeholder: role === 'autista' ? 'es. Mario' : 'es. Anna', value: pin ? (pin.label || '') : '' });
         const code = h('input', { id: `${key}-pin`, class: 'pin', inputmode: 'numeric', autocomplete: 'off', maxlength: 4, placeholder: editing ? '••••' : '' });
         const save = h('button', { class: 'gold', type: 'submit', disabled: !editing }, editing ? 'Salva' : 'Aggiungi');
-        const valid = () => (editing ? code.value.length === 0 || code.value.length === 4 : code.value.length === 4);
+        // Codice utente Pushover (30 lettere e numeri, dall'app Pushover della persona). Mai mostrato: solo «collegato».
+        const push = h('input', { id: `${key}-push`, class: 'key', maxlength: 40, autocomplete: 'off', spellcheck: 'false', autocapitalize: 'off',
+          placeholder: pin && pin.push ? 'collegato: vuoto = invariato' : 'dall’app Pushover (30 caratteri)' });
+        const unlink = pin && pin.push ? h('input', { id: `${key}-unpush`, type: 'checkbox' }) : null;
+        const pushOk = () => { const v = push.value.replace(/\s/g, ''); return v === '' || /^[A-Za-z0-9]{30}$/.test(v); };
+        const valid = () => pushOk() && (editing ? code.value.length === 0 || code.value.length === 4 : code.value.length === 4);
         code.addEventListener('input', () => { code.value = digits(code.value); save.disabled = !valid(); });
+        push.addEventListener('input', () => { save.disabled = !valid(); });
         const form = h('form', { class: 'card', novalidate: true, onsubmit: async (ev) => {
             ev.preventDefault();
             if (!valid()) return;
             save.disabled = true;
             try {
-              await rpc('shuttle_pin_save', { p_role: role, p_slot: editing ? pin.slot : null, p_pin: code.value, p_label: name.value });
+              const res = await rpc('shuttle_pin_save', { p_role: role, p_slot: editing ? pin.slot : null, p_pin: code.value, p_label: name.value });
+              const slot = editing ? pin.slot : res && res.slot;
+              const pushKey = push.value.replace(/\s/g, '');
+              let pushNote = '';
+              if (pushKey) { await rpc('shuttle_pin_set_push', { p_role: role, p_slot: slot, p_key: pushKey }); pushNote = ' Pushover collegato: prova con «Prova avviso».'; }
+              else if (unlink && unlink.checked) { await rpc('shuttle_pin_set_push', { p_role: role, p_slot: slot, p_key: null }); pushNote = ' Pushover tolto.'; }
               const who = name.value.trim() || (editing ? titleOf(pin) : ROLE_TITLE[role]);
-              say(editing ? (code.value ? `PIN di ${who} cambiato: i dispositivi con quello vecchio sono usciti.` : `Nome aggiornato: ${who}.`) : `PIN aggiunto per ${who}.`, 'ok');
+              say((editing ? (code.value ? `PIN di ${who} cambiato: i dispositivi con quello vecchio sono usciti.` : `Dati di ${who} aggiornati.`) : `PIN aggiunto per ${who}.`) + pushNote, 'ok');
               openForm = null;
               onDone();
             } catch (e) {
@@ -254,7 +277,9 @@
           } },
           h('div', { class: 'fields' },
             h('label', { for: `${key}-name` }, 'Nome (facoltativo)', name),
-            h('label', { for: `${key}-pin` }, editing ? 'Nuovo PIN (vuoto = invariato)' : 'PIN (4 cifre)', code)),
+            h('label', { for: `${key}-pin` }, editing ? 'Nuovo PIN (vuoto = invariato)' : 'PIN (4 cifre)', code),
+            h('label', { for: `${key}-push`, class: 'wide' }, 'Codice Pushover (facoltativo)', push),
+            unlink ? h('label', { for: `${key}-unpush`, class: 'check wide' }, unlink, 'Togli Pushover a questa persona') : null),
           h('div', { class: 'actions' },
             h('button', { type: 'button', class: 'ghost', onclick: () => { openForm = null; render(); } }, 'Annulla'),
             save));
@@ -283,12 +308,38 @@
           } catch (e) { say(errorText(e.message), 'bad'); del.disabled = false; }
         });
         const devices = p.devices === 1 ? '1 dispositivo collegato' : `${p.devices} dispositivi collegati`;
+        // Autista di turno oggi: riceve lui gli avvisi Pushover (uno solo; toccando di nuovo si toglie).
+        const duty = p.role === 'autista'
+          ? h('button', { type: 'button', class: p.duty ? 'gold' : '', 'aria-pressed': p.duty ? 'true' : 'false', onclick: async (ev) => {
+                const btn = ev.currentTarget;
+                btn.disabled = true;
+                try {
+                  await rpc('shuttle_set_duty', { p_slot: p.duty ? null : p.slot });
+                  say(p.duty ? 'Nessun autista di turno: gli avvisi vanno a tutti gli autisti con Pushover.' : `${titleOf(p)} è di turno oggi: gli avvisi vanno a lui.${p.push ? '' : ' Attenzione: non ha ancora il codice Pushover.'}`, p.duty || p.push ? 'ok' : 'bad');
+                  load();
+                } catch (e) { say(errorText(e.message), 'bad'); btn.disabled = false; }
+              } }, p.duty ? '✓ Di turno oggi' : 'Di turno oggi')
+          : null;
+        const test = p.push
+          ? h('button', { type: 'button', onclick: async (ev) => {
+                const btn = ev.currentTarget;
+                btn.disabled = true;
+                try { await rpc('shuttle_push_test', { p_role: p.role, p_slot: p.slot }); say(`Avviso di prova inviato a ${titleOf(p)}: controllate il telefono.`, 'ok'); }
+                catch (e) { say(errorText(String(e.message).includes('shuttle_push_test') ? 'non_valida:Avvisi Pushover non ancora attivi in Supabase.' : e.message), 'bad'); }
+                btn.disabled = false;
+              } }, 'Prova avviso')
+          : null;
         return h('li', { class: 'card', 'data-pin': `${p.role}-${p.slot}` },
           h('div', { class: 'row' },
             h('div', { class: 'who' },
               h('span', { class: 'name' }, titleOf(p), ' ', p.mine ? h('span', { class: 'tag' }, 'sei tu') : null),
-              h('span', { class: 'muted' }, h('span', { class: 'dots', 'aria-label': 'PIN nascosto' }, '••••'), ' · ', devices)),
+              h('span', { class: 'muted' }, h('span', { class: 'dots', 'aria-label': 'PIN nascosto' }, '••••'), ' · ', devices),
+              h('span', { class: 'badges' },
+                p.push ? h('span', { class: 'tag ok' }, '🔔 Pushover') : h('span', { class: 'tag off' }, 'senza Pushover'),
+                p.duty ? h('span', { class: 'tag duty' }, 'di turno oggi') : null)),
             h('div', { class: 'btns' },
+              duty,
+              test,
               h('button', { type: 'button', onclick: () => { openForm = key; render(); } }, 'Modifica'),
               del)));
       }

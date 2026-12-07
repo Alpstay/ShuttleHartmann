@@ -37,6 +37,10 @@ create table if not exists public.shuttle_settings (
 );
 
 -- Aggiunte successive (lo script resta rieseguibile su un database già in uso).
+-- 07/12/2026: autista di turno (scelto dalla reception, vale solo per duty_date): riceve lui gli avvisi Pushover.
+alter table public.shuttle_settings
+  add column if not exists duty_slot int,
+  add column if not exists duty_date date;
 alter table public.shuttle_settings
   add column if not exists pickup_gap_minutes int not null default 20 check (pickup_gap_minutes between 0 and 120),
   -- Pausa di metà giornata (servizio 08:00–11:30 e 14:00–17:30): vuote = nessuna pausa.
@@ -91,6 +95,10 @@ $$;
 alter table public.shuttle_access add column if not exists label text;
 alter table public.shuttle_access drop constraint if exists shuttle_access_slot_check;
 alter table public.shuttle_access add constraint shuttle_access_slot_check check (slot between 1 and 20);
+-- 07/12/2026: codice utente Pushover della persona (avvisi sul telefono anche bloccato, supabase/pushover.sql).
+alter table public.shuttle_access add column if not exists pushover_user text;
+alter table public.shuttle_access drop constraint if exists shuttle_access_pushover_check;
+alter table public.shuttle_access add constraint shuttle_access_pushover_check check (pushover_user ~ '^[A-Za-z0-9]{30}$');
 
 -- Dispositivi collegati: utente (anonimo) di Supabase Auth che ha inserito un PIN valido.
 -- slot = con quale PIN del ruolo è entrato (Reception 1, Autista 2…).
@@ -525,10 +533,54 @@ begin
              'role', a.role, 'slot', a.slot, 'label', a.label, 'updatedAt', a.updated_at,
              'devices', (select count(*)::int from public.shuttle_staff s where s.role = a.role and s.slot = a.slot),
              'mine', exists (select 1 from public.shuttle_staff s
-                              where s.user_id = auth.uid() and s.role = a.role and s.slot = a.slot))
+                              where s.user_id = auth.uid() and s.role = a.role and s.slot = a.slot),
+             -- Pushover: solo se c'è il codice (mai il codice stesso) e chi è di turno oggi.
+             'push', a.pushover_user is not null,
+             'duty', a.role = 'autista' and exists (select 1 from public.shuttle_settings st
+                       where st.duty_slot = a.slot and st.duty_date = (now() at time zone 'Europe/Rome')::date))
            order by a.role desc, a.slot)
       from public.shuttle_access a
   ), '[]'::json);
+end
+$$;
+
+-- Codice utente Pushover di una persona (solo reception). Vuoto = toglie. Il codice non torna mai indietro.
+create or replace function public.shuttle_pin_set_push(p_role text, p_slot int, p_key text)
+returns json
+language plpgsql security definer
+set search_path = public, pg_temp
+as $$
+declare
+  k text := nullif(regexp_replace(coalesce(p_key, ''), '\s', '', 'g'), '');
+begin
+  perform public.shuttle_require_staff(array['reception']);
+  if k is not null and k !~ '^[A-Za-z0-9]{30}$' then
+    raise exception 'non_valida:Il codice Pushover ha 30 lettere e numeri: copialo dall''app Pushover dell''autista.' using errcode = 'P0001';
+  end if;
+  update public.shuttle_access set pushover_user = k, updated_at = now() where role = p_role and slot = p_slot;
+  if not found then
+    raise exception 'non_valida:PIN non trovato.' using errcode = 'P0001';
+  end if;
+  return json_build_object('role', p_role, 'slot', p_slot, 'push', k is not null);
+end
+$$;
+
+-- Autista di turno oggi (solo reception): riceve lui gli avvisi. p_slot null = nessuno (avvisi a tutti gli autisti).
+create or replace function public.shuttle_set_duty(p_slot int)
+returns json
+language plpgsql security definer
+set search_path = public, pg_temp
+as $$
+begin
+  perform public.shuttle_require_staff(array['reception']);
+  if p_slot is not null and not exists (select 1 from public.shuttle_access where role = 'autista' and slot = p_slot) then
+    raise exception 'non_valida:Autista non trovato.' using errcode = 'P0001';
+  end if;
+  update public.shuttle_settings
+     set duty_slot = p_slot,
+         duty_date = case when p_slot is null then null else (now() at time zone 'Europe/Rome')::date end
+   where id = 1;
+  return json_build_object('slot', p_slot);
 end
 $$;
 
@@ -1238,10 +1290,12 @@ declare
   staff_fns text[] := array['shuttle_role', 'shuttle_save_settings', 'shuttle_enable_room', 'shuttle_sync_rooms',
                             'shuttle_revoke_stay', 'shuttle_staff_login', 'shuttle_staff_logout', 'shuttle_set_pin',
                             'shuttle_staff_devices', 'shuttle_disconnect',
-                            'shuttle_pins_list', 'shuttle_pin_save', 'shuttle_pin_delete',
+                            'shuttle_pins_list', 'shuttle_pin_save', 'shuttle_pin_delete', 'shuttle_pin_set_push', 'shuttle_set_duty',
                             'shuttle_pin_failures_info', 'shuttle_clear_pin_failures',
                             'shuttle_reception_create_ride', 'shuttle_cancel_ride', 'shuttle_set_charge',
-                            'shuttle_driver_message', 'shuttle_driver_mark_read', 'shuttle_driver_done', 'shuttle_driver_no_show'];
+                            'shuttle_driver_message', 'shuttle_driver_mark_read', 'shuttle_driver_done', 'shuttle_driver_no_show',
+                            -- da supabase/pushover.sql, se installato (controlla che sia la reception):
+                            'shuttle_push_test'];
 begin
   for f in
     select p.oid::regprocedure as sig, p.proname
