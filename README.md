@@ -33,8 +33,13 @@ Pagina: `https://alpstay.github.io/ShuttleHartmann/` (GitHub Pages, file unico `
    informazioni generali: in cima il pulsante **Telefona in hotel**, poi orari, come funziona, posti, meeting
    point di ogni impianto con la mappa e il taxi fuori orario.
    **Il mezzo è uno solo**: se all'orario scelto la navetta è già impegnata (un altro impianto, o un altro
-   orario a meno di 20 minuti) l'orario è bloccato e compaiono gli orari liberi più vicini, compreso il
-   viaggio già previsto dallo stesso punto («con altri ospiti»). Il controllo si ripete sul server.
+   orario a meno della distanza minima, 20 minuti di base, in *Impostazioni*) l'orario è bloccato e
+   compaiono gli orari liberi più vicini, compreso il viaggio già previsto dallo stesso punto («con altri
+   ospiti»). Il controllo si ripete sul server.
+   **Andate** (hotel → impianto, dal 07/12/2026): si viaggia insieme solo verso **lo stesso impianto**. Due
+   partenze dall'hotel alla stessa ora verso impianti diversi sono due viaggi: per l'ospite la seconda è
+   bloccata; la reception riceve l'avviso «Il mezzo è già impegnato» e può confermare comunque (per esempio
+   con un taxi), e allora reception e autista vedono le due corse in arancio.
    **Ritorni** (impianto → hotel): a un ritorno già prenotato l'ospite non si aggiunge, per lui quell'orario
    è occupato; altre persone sullo stesso viaggio le aggiunge solo la reception con *Nuova corsa* (stesso
    giorno, ora e impianto). In ogni viaggio al massimo 8 persone, anche per la reception (controllo sul server).

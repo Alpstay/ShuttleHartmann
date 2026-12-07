@@ -11,6 +11,7 @@ import {
   isOpen,
   rideConflicts,
   rideWho,
+  tripKey,
   waitState,
   type Trip,
 } from '../domain/rules';
@@ -178,7 +179,7 @@ export function DriverView({ onSignOut }: { onSignOut?: () => void }) {
           const prev = seen.get(r.id);
           const when = r.serviceDate === today ? '' : 'domani ';
           const where = r.direction === 'andata' ? `Hotel → ${r.destinationName}` : `${r.destinationName} → Hotel`;
-          const key = `${r.serviceDate}|${r.time}|${r.direction === 'andata' ? HOTEL_PICKUP : r.destinationId}`;
+          const key = tripKey(r);
           if (prev === undefined && r.status === 'richiesta') fresh.push({ id: r.id, tripKey: key, tone: 'nuova', text: `${when}${r.time} · ${whoLong(r, nameRef.current)} · ${where}` });
           if (prev && prev !== 'annullata' && r.status === 'annullata') {
             const who = r.cancelledBy === 'ospite' ? 'Cancellata dall’ospite' : 'Annullata dalla reception';

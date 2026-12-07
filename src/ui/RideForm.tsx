@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, ArrowDownLeft, ArrowUpRight, Mountain, Send } from 'lucide-react';
 import type { GuestStrings } from '../domain/i18n';
-import { busySlots, earliestSlot, isOpen, pickupKey, serviceHoursLabel, suggestTimes, suggestedTime, tripClashes, validateRideInput, type RideInputProblem } from '../domain/rules';
+import { busySlots, earliestSlot, isOpen, serviceHoursLabel, suggestTimes, suggestedTime, tripClashes, tripSlot, validateRideInput, type RideInputProblem } from '../domain/rules';
 import { addDays, fromMinutes, romeDate, toMinutes } from '../domain/time';
 import type { Direction, IsoDate, Ride, RideInput, ShuttleSettings } from '../domain/types';
 import { Button, FieldLabel, InlineConfirm, Segmented, Stepper, cx } from './kit';
@@ -79,7 +79,7 @@ export function RideForm({ settings, nowMs, strings: t, actor, defaultPersons, v
   const taken = busySlots(dayRides, serviceDate);
   const tripReady = direction === 'andata' || !!destinationId;
   const trip = tripReady ? tripClashes(input, taken, settings) : { problem: null, clashes: [] };
-  const clashRides = trip.problem ? dayRides.filter((r) => trip.clashes.some((c) => c.time === r.time && c.pickup === pickupKey(r))) : [];
+  const clashRides = trip.problem ? dayRides.filter((r) => trip.clashes.some((c) => c.time === r.time && c.pickup === tripSlot(r))) : [];
   const suggestions = trip.problem ? suggestTimes(input, taken, settings, nowMs, actor) : [];
   const [askTrip, setAskTrip] = useState(false);
   useEffect(() => setAskTrip(false), [serviceDate, time, direction, destinationId, persons]);

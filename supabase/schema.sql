@@ -331,8 +331,10 @@ end
 $$;
 
 -- Il mezzo è uno solo (stesse regole di checkTrip() in src/domain/rules.ts): un viaggio = stessa data,
--- stesso orario, stesso punto di ritiro (hotel all'andata, impianto al ritorno) e accoglie più camere fino
--- ai posti (mai più di 8); due viaggi diversi devono stare ad almeno pickup_gap_minutes di distanza.
+-- stesso orario, stesso punto di ritiro (hotel all'andata, impianto al ritorno) e, all'andata, stessa
+-- destinazione (dal 07/12/2026: due partenze dall'hotel alla stessa ora verso impianti diversi sono due
+-- viaggi); accoglie più camere fino ai posti (mai più di 8); due viaggi diversi devono stare ad almeno
+-- pickup_gap_minutes di distanza (per l'ospite è un blocco, la reception può confermare comunque).
 -- Ritorno già prenotato (impianto → hotel): solo la reception aggiunge altre persone allo stesso viaggio
 -- (decisione del 03/12/2026); per l'ospite quell'orario è occupato.
 drop function if exists public.shuttle_trip_problem(date, time, text, text, int);
@@ -345,7 +347,7 @@ set search_path = public, pg_temp
 as $$
 declare
   s    public.shuttle_settings;
-  pick text := case when p_direction = 'andata' then 'hotel' else p_destination end;
+  pick text := case when p_direction = 'andata' then 'hotel>' || p_destination else p_destination end;
   same int;
 begin
   select * into s from public.shuttle_settings where id = 1;
@@ -353,7 +355,7 @@ begin
     from public.shuttle_rides r
    where r.service_date = p_date and r.ride_time = p_time
      and r.status in ('richiesta', 'confermata', 'sul_posto')
-     and (case when r.direction = 'andata' then 'hotel' else r.destination_id end) = pick;
+     and (case when r.direction = 'andata' then 'hotel>' || r.destination_id else r.destination_id end) = pick;
   if same > 0 and p_actor = 'ospite' and p_direction = 'ritorno' then
     return 'orario_occupato';
   end if;
@@ -364,7 +366,7 @@ begin
     select 1 from public.shuttle_rides r
      where r.service_date = p_date
        and r.status in ('richiesta', 'confermata', 'sul_posto')
-       and not (r.ride_time = p_time and (case when r.direction = 'andata' then 'hotel' else r.destination_id end) = pick)
+       and not (r.ride_time = p_time and (case when r.direction = 'andata' then 'hotel>' || r.destination_id else r.destination_id end) = pick)
        and abs(extract(epoch from (r.ride_time - p_time))) / 60 < s.pickup_gap_minutes
   ) then
     return 'orario_occupato';
@@ -1112,7 +1114,8 @@ begin
     select json_agg(json_build_object('time', to_char(t.ride_time, 'HH24:MI'), 'pickup', t.pickup, 'persons', t.persons)
                     order by t.ride_time, t.pickup)
       from (select r.ride_time,
-                   case when r.direction = 'andata' then 'hotel' else 'riservato:' || r.destination_id end as pickup,
+                   -- andata: «hotel>impianto» (si viaggia insieme solo verso lo stesso impianto); ritorno riservato.
+                   case when r.direction = 'andata' then 'hotel>' || r.destination_id else 'riservato:' || r.destination_id end as pickup,
                    sum(r.persons)::int as persons
               from public.shuttle_rides r
              where r.service_date = p_date and r.status in ('richiesta', 'confermata', 'sul_posto')

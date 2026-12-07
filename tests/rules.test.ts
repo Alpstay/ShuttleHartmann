@@ -238,17 +238,24 @@ describe('il mezzo è uno solo: viaggi', () => {
   const S = { ...DEFAULT_SETTINGS, seats: 8, pickupGapMinutes: 20 };
   const r = (id: string, time: string, direction: 'andata' | 'ritorno', destinationId: string, persons = 2, status: Ride['status'] = 'richiesta'): Ride =>
     ride({ id, time, direction, destinationId, destinationName: destinationId, persons, status });
-  const rides = [r('a', '16:00', 'ritorno', 'seceda', 2), r('b', '16:00', 'ritorno', 'seceda', 3), r('c', '09:00', 'andata', 'seceda'), r('d', '09:00', 'andata', 'monte-pana')];
+  const rides = [r('a', '16:00', 'ritorno', 'seceda', 2), r('b', '16:00', 'ritorno', 'seceda', 3), r('c', '09:00', 'andata', 'seceda'), r('d', '09:00', 'andata', 'seceda')];
 
-  it('stesso orario e stesso punto di ritiro = un solo viaggio (all’andata il ritiro è sempre in hotel)', () => {
+  it('stesso orario, stesso punto di ritiro e (all’andata) stessa destinazione = un solo viaggio', () => {
     const trips = groupTrips(rides);
     expect(trips.map((t) => `${t.time}|${t.pickup}|${t.rides.length}|${t.persons}`)).toEqual(['09:00|hotel|2|4', '16:00|seceda|2|5']);
+  });
+
+  it('due partenze dall’hotel alla stessa ora verso impianti diversi sono due viaggi in conflitto', () => {
+    const two = [r('c', '09:00', 'andata', 'seceda'), r('e', '09:00', 'andata', 'alpe-di-siusi')];
+    expect(groupTrips(two).map((t) => `${t.time}|${t.pickup}|${t.rides.length}`)).toEqual(['09:00|hotel|1', '09:00|hotel|1']);
+    expect([...rideConflicts(two, S).keys()].sort()).toEqual(['c', 'e']);
+    expect([...rideConflicts(two, { ...S, pickupGapMinutes: 0 }).keys()]).toEqual([]);
   });
 
   it('due viaggi diversi devono stare ad almeno 20 minuti', () => {
     const busy = busySlots(rides, TODAY);
     expect(busy).toEqual([
-      { time: '09:00', pickup: 'hotel', persons: 4 },
+      { time: '09:00', pickup: 'hotel>seceda', persons: 4 },
       { time: '16:00', pickup: 'seceda', persons: 5 },
     ]);
     const q = (time: string, direction: 'andata' | 'ritorno', destinationId: string, persons = 2) => checkTrip({ time, direction, destinationId, persons }, busy, S);
@@ -258,7 +265,9 @@ describe('il mezzo è uno solo: viaggi', () => {
     expect(q('16:00', 'ritorno', 'seceda', 3)).toBeNull(); // si aggiunge al viaggio
     expect(q('16:00', 'ritorno', 'seceda', 4)).toBe('posti_esauriti');
     expect(q('16:20', 'ritorno', 'monte-pana')).toBeNull();
-    expect(q('09:00', 'andata', 'alpe-di-siusi')).toBeNull(); // stesso ritiro in hotel
+    expect(q('09:00', 'andata', 'seceda')).toBeNull(); // stessa partenza dall'hotel verso lo stesso impianto
+    expect(q('09:00', 'andata', 'alpe-di-siusi')).toBe('orario_occupato'); // stessa ora, altro impianto
+    expect(q('09:10', 'andata', 'alpe-di-siusi')).toBe('orario_occupato'); // altro impianto 10 minuti dopo
     expect(checkTrip({ time: '16:05', direction: 'ritorno', destinationId: 'monte-pana', persons: 2 }, busy, { ...S, pickupGapMinutes: 0 })).toBeNull();
     expect(busySlots([...rides, r('x', '12:00', 'ritorno', 'seceda', 2, 'annullata')], TODAY).some((b) => b.time === '12:00')).toBe(false);
   });
@@ -282,7 +291,7 @@ describe('il mezzo è uno solo: viaggi', () => {
     const c = rideConflicts(list, S);
     expect([...c.keys()].sort()).toEqual(['a', 'b', 'e']);
     expect(c.get('e')!.map((x) => x.id).sort()).toEqual(['a', 'b']);
-    const full = rideConflicts([r('g', '10:00', 'andata', 'seceda', 5), r('h', '10:00', 'andata', 'palmer', 4)], S);
+    const full = rideConflicts([r('g', '10:00', 'andata', 'seceda', 5), r('h', '10:00', 'andata', 'seceda', 4)], S);
     expect([...full.keys()].sort()).toEqual(['g', 'h']); // stesso viaggio oltre gli 8 posti
   });
 });
@@ -301,7 +310,7 @@ describe('orari spezzati: 08:00–11:30 e 14:00–17:30', () => {
     const at1125 = Date.parse('2026-10-17T09:25:00Z'); // 11:25 a Ortisei: con 15 minuti di anticipo si va alle 14:00
     expect(earliestSlot(S, at1125, TODAY, 'ospite')).toBe('14:00');
     expect(earliestSlot(S, at1125, TODAY, 'reception')).toBe('11:25');
-    const s = suggestTimes({ serviceDate: addDays(TODAY, 1), time: '11:30', direction: 'andata', destinationId: 'seceda', persons: 2 }, [{ time: '11:30', pickup: 'hotel', persons: 8 }], S, NOW, 'ospite');
+    const s = suggestTimes({ serviceDate: addDays(TODAY, 1), time: '11:30', direction: 'andata', destinationId: 'seceda', persons: 2 }, [{ time: '11:30', pickup: 'hotel>seceda', persons: 8 }], S, NOW, 'ospite');
     expect(s.every((x) => inServiceHours(x.time, S))).toBe(true);
     expect(s.map((x) => x.time)).toEqual(['11:05', '11:10', '14:00', '14:05']);
   });

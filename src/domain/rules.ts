@@ -248,8 +248,17 @@ export function pickupKey(r: Pick<Ride, 'direction' | 'destinationId'>): string 
   return r.direction === 'andata' ? HOTEL_PICKUP : r.destinationId;
 }
 
+/**
+ * Viaggio condiviso: stesso punto di ritiro e, all'andata, stessa destinazione. Due partenze dall'hotel
+ * alla stessa ora verso impianti diversi sono due viaggi (dal 07/12/2026), quindi vale la distanza minima.
+ * Stesso formato di shuttle_guest_busy sul server: «hotel>impianto» all'andata, l'impianto al ritorno.
+ */
+export function tripSlot(r: Pick<Ride, 'direction' | 'destinationId'>): string {
+  return r.direction === 'andata' ? `${HOTEL_PICKUP}>${r.destinationId}` : r.destinationId;
+}
+
 export function tripKey(r: TripFields): string {
-  return `${r.serviceDate}|${r.time}|${pickupKey(r)}`;
+  return `${r.serviceDate}|${r.time}|${tripSlot(r)}`;
 }
 
 export interface Trip {
@@ -281,7 +290,7 @@ export function busySlots(rides: Ride[], date: IsoDate, excludeRideId?: string):
   const map = new Map<string, BusySlot>();
   for (const r of rides) {
     if (r.serviceDate !== date || !isOpen(r.status) || r.id === excludeRideId) continue;
-    const pickup = pickupKey(r);
+    const pickup = tripSlot(r);
     const key = `${r.time}|${pickup}`;
     const slot = map.get(key) ?? { time: r.time, pickup, persons: 0 };
     slot.persons += r.persons;
@@ -297,7 +306,7 @@ type TripRequest = Pick<RideInput, 'time' | 'direction' | 'destinationId' | 'per
 /** Viaggi che impediscono la richiesta: altro viaggio troppo vicino, o lo stesso viaggio già pieno. */
 export function tripClashes(input: TripRequest, busy: BusySlot[], settings: Pick<ShuttleSettings, 'seats' | 'pickupGapMinutes'>): { problem: TripProblem | null; clashes: BusySlot[] } {
   if (!isValidHhMm(input.time)) return { problem: null, clashes: [] };
-  const pickup = pickupKey(input);
+  const pickup = tripSlot(input);
   const t = toMinutes(input.time);
   const same = busy.find((b) => b.time === input.time && b.pickup === pickup);
   if (same && same.persons + input.persons > settings.seats) return { problem: 'posti_esauriti', clashes: [same] };
@@ -331,7 +340,7 @@ export function suggestTimes(
   const hi = toMinutes(settings.serviceEnd);
   const want = isValidHhMm(input.time) ? toMinutes(input.time) : lo;
   const ok = (m: number) => m >= lo && m <= hi && inServiceHours(fromMinutes(m), settings) && checkTrip({ ...input, time: fromMinutes(m) }, busy, settings) === null;
-  const pickup = pickupKey(input);
+  const pickup = tripSlot(input);
   const found = new Map<HhMm, TimeSuggestion>();
   for (const b of busy) {
     if (b.pickup === pickup && b.time !== input.time && ok(toMinutes(b.time))) found.set(b.time, { time: b.time, join: true });

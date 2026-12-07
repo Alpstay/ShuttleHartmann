@@ -92,7 +92,7 @@ export interface ShuttleSettings {
 /** Viaggio già prenotato in una data, senza dati delle camere: serve all'ospite per scegliere un orario libero. */
 export interface BusySlot {
   time: HhMm;
-  /** Punto di ritiro: "hotel" oppure l'id dell'impianto. */
+  /** Viaggio: "hotel>impianto" all'andata, l'id dell'impianto al ritorno ("riservato:impianto" per l'ospite). */
   pickup: string;
   persons: number;
 }
