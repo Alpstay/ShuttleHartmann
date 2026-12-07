@@ -162,7 +162,7 @@ create index if not exists shuttle_rides_stay on public.shuttle_rides (stay_id);
 create table if not exists public.shuttle_ride_events (
   id              bigint generated always as identity primary key,
   ride_id         uuid not null references public.shuttle_rides (id) on delete cascade,
-  kind            text not null check (kind in ('creata', 'messaggio', 'completata', 'no_show', 'annullata', 'addebito')),
+  kind            text not null check (kind in ('creata', 'messaggio', 'letta', 'completata', 'no_show', 'annullata', 'addebito')),
   actor           text not null check (actor in ('ospite', 'reception', 'autista', 'sistema')),
   actor_user      uuid,
   message         text,
@@ -170,6 +170,10 @@ create table if not exists public.shuttle_ride_events (
   at              timestamptz not null default now()
 );
 create index if not exists shuttle_ride_events_ride on public.shuttle_ride_events (ride_id, at);
+-- 07/12/2026: «letta» = l'autista ha aperto il viaggio (conferma di lettura per l'ospite).
+alter table public.shuttle_ride_events drop constraint if exists shuttle_ride_events_kind_check;
+alter table public.shuttle_ride_events add constraint shuttle_ride_events_kind_check
+  check (kind in ('creata', 'messaggio', 'letta', 'completata', 'no_show', 'annullata', 'addebito'));
 
 create table if not exists public.shuttle_guest_sessions (
   token        uuid primary key default gen_random_uuid(),
@@ -930,6 +934,36 @@ begin
 end
 $$;
 
+-- Conferma di lettura (07/12/2026): quando l'autista apre un viaggio le sue richieste risultano lette e
+-- l'ospite vede «L'autista ha visto la richiesta». Solo l'autista; una volta per corsa (read_at resta il primo).
+create or replace function public.shuttle_driver_mark_read(p_rides uuid[])
+returns integer
+language plpgsql security definer
+set search_path = public, pg_temp
+as $$
+declare
+  who text := public.shuttle_require_staff();
+  n   integer;
+begin
+  if who <> 'autista' then return 0; end if;
+  if coalesce(cardinality(p_rides), 0) > 50 then
+    raise exception 'non_valida' using errcode = 'P0001';
+  end if;
+  with seen as (
+    update public.shuttle_rides set read_at = now(), updated_at = now()
+     where id = any (coalesce(p_rides, '{}'::uuid[])) and read_at is null
+       and status in ('richiesta', 'confermata', 'sul_posto')
+    returning id
+  ), ev as (
+    insert into public.shuttle_ride_events (ride_id, kind, actor, actor_user)
+    select id, 'letta', 'autista', auth.uid() from seen
+    returning 1
+  )
+  select count(*) into n from ev;
+  return n;
+end
+$$;
+
 create or replace function public.shuttle_driver_done(p_ride uuid)
 returns public.shuttle_rides
 language plpgsql security definer
@@ -1207,7 +1241,7 @@ declare
                             'shuttle_pins_list', 'shuttle_pin_save', 'shuttle_pin_delete',
                             'shuttle_pin_failures_info', 'shuttle_clear_pin_failures',
                             'shuttle_reception_create_ride', 'shuttle_cancel_ride', 'shuttle_set_charge',
-                            'shuttle_driver_message', 'shuttle_driver_done', 'shuttle_driver_no_show'];
+                            'shuttle_driver_message', 'shuttle_driver_mark_read', 'shuttle_driver_done', 'shuttle_driver_no_show'];
 begin
   for f in
     select p.oid::regprocedure as sig, p.proname

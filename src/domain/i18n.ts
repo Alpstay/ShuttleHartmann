@@ -50,6 +50,9 @@ export interface GuestStrings {
   noSlots: string;
   waitUntil: (time: string) => string;
   status: Record<RideStatus, string>;
+  /** Conferma di lettura: l'autista ha aperto la richiesta (prima di confermarla). */
+  seenByDriver: string;
+  seenShort: string;
   driverMessage: Record<DriverMessageKind, string>;
   problems: Record<RideInputProblem, string>;
   from: string;
@@ -149,6 +152,8 @@ const it: GuestStrings = {
   afterConfirmReception: 'L’autista è già arrivato. Per modifiche rivolgiti alla reception.',
   noSlots: 'Per oggi non ci sono più orari prenotabili. Scegli domani.',
   waitUntil: (t) => `L’autista vi attende fino alle ${t}.`,
+  seenByDriver: 'L’autista ha visto la richiesta',
+  seenShort: 'Vista dall’autista',
   status: {
     richiesta: 'Inviata, in attesa dell’autista',
     confermata: 'Confermata dall’autista',
@@ -272,6 +277,8 @@ const de: GuestStrings = {
   afterConfirmReception: 'Der Fahrer ist bereits da. Für Änderungen wenden Sie sich bitte an die Rezeption.',
   noSlots: 'Für heute sind keine Zeiten mehr buchbar. Bitte wählen Sie morgen.',
   waitUntil: (t) => `Der Fahrer wartet bis ${t} Uhr auf Sie.`,
+  seenByDriver: 'Der Fahrer hat Ihre Anfrage gesehen',
+  seenShort: 'Vom Fahrer gesehen',
   status: {
     richiesta: 'Gesendet, wartet auf den Fahrer',
     confermata: 'Vom Fahrer bestätigt',
@@ -395,6 +402,8 @@ const en: GuestStrings = {
   afterConfirmReception: 'The driver is already there. For changes please contact reception.',
   noSlots: 'No more times can be booked for today. Please choose tomorrow.',
   waitUntil: (t) => `The driver waits for you until ${t}.`,
+  seenByDriver: 'The driver has seen your request',
+  seenShort: 'Seen by the driver',
   status: {
     richiesta: 'Sent, waiting for the driver',
     confermata: 'Confirmed by the driver',

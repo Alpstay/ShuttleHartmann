@@ -559,6 +559,7 @@ function RideCell({ ride: r, settings, now, date, act, clash, who }: { ride: Rid
 const EVENT_LABEL: Record<RideEvent['kind'], string> = {
   creata: 'Richiesta inserita',
   messaggio: 'Autista',
+  letta: 'Vista dall’autista',
   completata: 'Fatto',
   no_show: 'Non presentato',
   annullata: 'Annullata',

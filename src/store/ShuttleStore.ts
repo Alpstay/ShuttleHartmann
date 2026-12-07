@@ -83,6 +83,8 @@ export interface StaffApi {
   setCharge(rideId: string, decision: ChargeDecision): Promise<Ride>;
 
   driverMessage(rideId: string, kind: DriverMessageKind): Promise<Ride>;
+  /** Conferma di lettura: l'autista ha aperto il viaggio. Restituisce quante corse sono diventate lette. */
+  driverMarkRead(rideIds: string[]): Promise<number>;
   driverDone(rideId: string): Promise<Ride>;
   driverNoShow(rideId: string): Promise<Ride>;
 }

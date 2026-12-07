@@ -389,6 +389,7 @@ export function createSupabaseBackend(url: string, anonKey: string): ShuttleBack
       rideFromRow(await rpc<RideRow>(client, 'shuttle_set_charge', { p_ride: rideId, p_decision: decision })),
     driverMessage: async (rideId, kind) =>
       rideFromRow(await rpc<RideRow>(client, 'shuttle_driver_message', { p_ride: rideId, p_kind: kind })),
+    driverMarkRead: async (rideIds) => (rideIds.length ? await rpc<number>(client, 'shuttle_driver_mark_read', { p_rides: rideIds }) : 0),
     driverDone: async (rideId) => rideFromRow(await rpc<RideRow>(client, 'shuttle_driver_done', { p_ride: rideId })),
     driverNoShow: async (rideId) => rideFromRow(await rpc<RideRow>(client, 'shuttle_driver_no_show', { p_ride: rideId })),
   };

@@ -466,15 +466,16 @@ export interface DepartState {
 }
 
 /**
- * Avviso di partenza per l'autista: da 5 minuti prima dell'orario finché non avvisa l'ospite di essere
- * arrivato (o la corsa si chiude), al massimo per 30 minuti dopo l'orario. Solo corse di oggi ancora da fare.
+ * Avviso di partenza per l'autista: da 5 minuti prima dell'orario finché non tocca «Sto andando» (dal
+ * 07/12/2026; prima durava fino a «Sono arrivato»), al massimo per 30 minuti dopo l'orario. Solo corse di
+ * oggi ancora da confermare: una corsa «confermata» ha già l'autista per strada.
  */
 export function departState(
   ride: Pick<Ride, 'status' | 'serviceDate' | 'time'>,
   nowMs: number,
   leadMinutes: number = DEPART_ALERT_MINUTES,
 ): DepartState | null {
-  if (ride.status !== 'richiesta' && ride.status !== 'confermata') return null;
+  if (ride.status !== 'richiesta') return null;
   if (ride.serviceDate !== romeDate(nowMs)) return null;
   const minutesLeft = toMinutes(ride.time) - romeMinutesOfDay(nowMs);
   return minutesLeft <= leadMinutes && minutesLeft >= -DEPART_ALERT_MAX_LATE_MINUTES ? { minutesLeft } : null;

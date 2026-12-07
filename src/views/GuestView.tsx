@@ -491,6 +491,12 @@ function HeroRide({ t, ride: r, settings, now, today, highlight, onCancel }: { t
             <p className="tnum text-xs text-muted">{romeTimeOf(r.lastMessageAt)}</p>
           </div>
         </div>
+      ) : r.status === 'richiesta' && r.readAt ? (
+        // Conferma di lettura: l'autista ha aperto la richiesta, l'ospite sa che è stata vista.
+        <p className={cx('self-start rounded-full px-3 py-1 text-sm font-bold', STATUS_TONE.confermata)} role="status">
+          <span aria-hidden>✓✓ </span>
+          {t.seenByDriver} · <span className="tnum">{romeTimeOf(r.readAt)}</span>
+        </p>
       ) : (
         <p className={cx('self-start rounded-full px-3 py-1 text-sm font-bold', STATUS_TONE[r.status])}>{t.status[r.status]}</p>
       )}
@@ -529,7 +535,11 @@ function CompactRide({ t, ride: r, today, onCancel }: { t: GuestStrings; ride: R
           <span className="tnum font-title text-xl">{r.time}</span>
         </span>
         <span className="min-w-0 flex-1 truncate text-sm font-bold">{route(t, r, true)}</span>
-        <Pill className={STATUS_TONE[r.status]}>{t.status[r.status].split(',')[0]}</Pill>
+        {r.status === 'richiesta' && r.readAt && !r.lastMessage ? (
+          <Pill className={STATUS_TONE.confermata}>✓✓ {t.seenShort}</Pill>
+        ) : (
+          <Pill className={STATUS_TONE[r.status]}>{t.status[r.status].split(',')[0]}</Pill>
+        )}
       </div>
       {canGuestCancel(r) ? (
         confirm ? (

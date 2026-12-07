@@ -246,6 +246,23 @@ export function DriverView({ onSignOut }: { onSignOut?: () => void }) {
     chime('partenza');
   }, [started, trips, now]);
 
+  // «Sto andando» ferma il lampeggio (departState) e toglie anche il riquadro «Parti ora» di quel viaggio,
+  // così smette di suonare.
+  useEffect(() => {
+    const going = (a: Alert) => a.tone === 'partenza' && !trips.some((t) => t.key === a.tripKey && t.rides.some((r) => departState(r, now)));
+    setAlerts((x) => (x.some(going) ? x.filter((a) => !going(a)) : x));
+  }, [trips, now]);
+
+  // Conferma di lettura per l'ospite: aprire un viaggio (dall'elenco o dall'avviso) vuol dire averlo visto.
+  const markedRead = useRef(new Set<string>());
+  useEffect(() => {
+    if (!focus) return;
+    const ids = focus.rides.filter((r) => !r.readAt && !markedRead.current.has(r.id)).map((r) => r.id);
+    if (!ids.length) return;
+    ids.forEach((id) => markedRead.current.add(id));
+    staff.driverMarkRead(ids).catch(() => ids.forEach((id) => markedRead.current.delete(id)));
+  }, [focus, staff]);
+
   // «Parti ora» si ripete ogni 20 secondi finché l'autista non tocca OK (al massimo 3 volte in tutto).
   const departPending = alerts.some((a) => a.tone === 'partenza');
   useEffect(() => {
@@ -297,7 +314,7 @@ export function DriverView({ onSignOut }: { onSignOut?: () => void }) {
           <BellRing size={20} aria-hidden /> Prova il suono
         </button>
         <p className="max-w-xs text-sm text-[var(--d-on-bg-soft)]">
-          Attiva il suono degli avvisi e tiene lo schermo acceso. {DEPART_ALERT_MINUTES} minuti prima di ogni corsa suona «Parti ora» (si ripete finché non tocchi OK) e la corsa lampeggia in cima all'elenco. Alza il volume al massimo, su iPhone togli il silenzioso, e non bloccare il telefono: a schermo spento la pagina non può suonare.
+          Attiva il suono degli avvisi e tiene lo schermo acceso. {DEPART_ALERT_MINUTES} minuti prima di ogni corsa suona «Parti ora» (si ripete finché non tocchi OK o «Sto andando») e la corsa lampeggia in cima all'elenco. Alza il volume al massimo, su iPhone togli il silenzioso, e non bloccare il telefono: a schermo spento la pagina non può suonare.
         </p>
         {askPassword && presence ? (
           <NamesPassword
@@ -704,7 +721,7 @@ function TripCard({ trip: t, clash, settings, now, act }: { trip: Trip; clash: R
       <div className="flex items-center justify-between gap-3">
         <p className="tnum text-[4.5rem] font-black leading-none tracking-tight">{t.time}</p>
         {depart ? (
-          // Da 5 minuti prima dell'orario lampeggia finché l'autista non è sul posto.
+          // Da 5 minuti prima dell'orario lampeggia finché l'autista non tocca «Sto andando».
           <p className="blink-place shrink-0 rounded-full px-4 py-2 text-lg font-black" role="status" aria-label={`Parti ora: pick-up ${pickupOf(t)} ${departLabel(depart.minutesLeft)}`}>
             Parti ora · {departLabel(depart.minutesLeft)}
           </p>

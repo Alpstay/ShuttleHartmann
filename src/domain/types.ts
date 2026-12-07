@@ -168,6 +168,7 @@ export interface Ride {
 export type RideEventKind =
   | 'creata'
   | 'messaggio'
+  | 'letta'
   | 'completata'
   | 'no_show'
   | 'annullata'

@@ -182,7 +182,7 @@ describe('flusso autista', () => {
     expect(ns.chargeDecision).toBe('da_valutare');
   });
 
-  it('avviso di partenza 5 minuti prima, fino all’arrivo dell’autista', () => {
+  it('avviso di partenza 5 minuti prima, fino a «Sto andando»', () => {
     // NOW = 10:00 a Ortisei
     expect(departState(ride({ time: '10:06' }), NOW)).toBeNull();
     expect(departState(ride({ time: '10:05' }), NOW)).toEqual({ minutesLeft: 5 });
@@ -190,8 +190,10 @@ describe('flusso autista', () => {
     expect(departState(ride({ time: '09:58' }), NOW)).toEqual({ minutesLeft: -2 });
     expect(departState(ride({ time: '09:30' }), NOW)).toEqual({ minutesLeft: -30 });
     expect(departState(ride({ time: '09:29' }), NOW)).toBeNull();
+    // «Sto andando» (messaggio dei 7 minuti) ferma l'avviso: l'autista è già per strada (07/12/2026).
     const confirmed = applyDriverMessage(ride({ time: '10:05' }), 'sette_minuti', at(0));
-    expect(departState(confirmed, NOW)).toEqual({ minutesLeft: 5 });
+    expect(departState(confirmed, NOW)).toBeNull();
+    expect(departState(applyDriverMessage(ride({ time: '10:05' }), 'traffico', at(0)), NOW)).toBeNull();
     expect(departState(applyDriverMessage(confirmed, 'arrivato', at(1)), NOW)).toBeNull();
     expect(departState(ride({ time: '10:05', status: 'annullata' }), NOW)).toBeNull();
     expect(departState(ride({ time: '10:05', serviceDate: addDays(TODAY, 1) }), NOW)).toBeNull();

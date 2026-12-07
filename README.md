@@ -55,8 +55,13 @@ Pagina: `https://alpstay.github.io/ShuttleHartmann/` (GitHub Pages, file unico `
    → *Sono arrivato* (parte l'attesa di 5 minuti; c'è anche *C'è traffico*) → **Fatto!**; trascorsa l'attesa,
    *Non si è presentato*. Due viaggi nella stessa fascia in posti diversi sono segnalati in arancio.
    **5 minuti prima dell'orario** suona l'avviso «Parti ora» e **tutta la riga del viaggio lampeggia**
-   (crema/arancio, con i minuti che mancano sotto l'orario), finché l'autista non è sul posto (al massimo 30
-   minuti dopo l'orario). L'avviso si ripete ogni 20 secondi finché l'autista non tocca OK (3 volte in tutto).
+   (crema/arancio, con i minuti che mancano sotto l'orario), finché l'autista non tocca **«Sto andando»**
+   (dal 07/12/2026; al massimo 30 minuti dopo l'orario): allora smettono lampeggio, riquadro e suono.
+   L'avviso si ripete ogni 20 secondi finché l'autista non tocca OK o «Sto andando» (3 volte in tutto).
+   **Conferma di lettura** (dal 07/12/2026): quando l'autista apre un viaggio (dall'elenco o toccando
+   l'avviso «Nuova corsa») le richieste risultano lette. L'ospite vede «✓✓ L'autista ha visto la richiesta
+   · ora» (IT/DE/EN) finché l'autista non manda «Sto andando»; nel registro della reception compare
+   «Vista dall'autista». Funzione `shuttle_driver_mark_read`, solo per l'autista, una volta per corsa.
    Una corsa cancellata dall'ospite o annullata dalla reception compare in un avviso rosso con allarme.
    **Suono e vibrazione dell'autista** (dal 4/12/2026): toni acuti a onda quadra a volume pieno, il segnale
    più forte che una pagina web può dare (reception e ospiti mantengono i suoni discreti); vibrazione con

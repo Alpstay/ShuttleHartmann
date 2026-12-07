@@ -339,6 +339,18 @@ export function createDemoBackend(opts: DemoOptions = {}): DemoHub {
         const r = need('reception', 'autista');
         return updateRide(rideId, (x) => applyDriverMessage(x, kind, nowIso()), (x) => event(x.id, 'messaggio', actorOf(r), { message: kind }));
       },
+      driverMarkRead: async (rideIds) => {
+        const r = need('reception', 'autista');
+        if (r !== 'autista') return 0;
+        let n = 0;
+        for (const id of rideIds) {
+          const x = state.rides.find((y) => y.id === id);
+          if (!x || x.readAt || !isOpen(x.status)) continue;
+          updateRide(id, (y) => ({ ...y, readAt: nowIso(), updatedAt: nowIso() }), (y) => event(y.id, 'letta', 'autista'));
+          n += 1;
+        }
+        return n;
+      },
       driverDone: async (rideId) => {
         const r = need('reception', 'autista');
         return updateRide(rideId, (x) => applyDone(x, nowIso()), (x) => event(x.id, 'completata', actorOf(r)));

@@ -121,6 +121,15 @@ await expectError(as('authenticated', DEV_D, `update public.shuttle_rides set st
 await expectError(as('authenticated', DEV_R, `select * from public.shuttle_access`), 'permission denied', 'hash dei PIN non leggibili dall’app');
 
 // --- Autista
+// Conferma di lettura: l'autista apre il viaggio (07/12/2026).
+ok((await one('authenticated', DEV_R, `select public.shuttle_driver_mark_read(array[$1::uuid]) n`, [ride.id])).n === 0, 'la reception non segna letta la corsa');
+ok((await one('anon', null, `select public.shuttle_guest_rides($1::uuid) j`, [login.token])).j[0].read_at === null, 'prima della lettura l’ospite non vede la conferma');
+ok((await one('authenticated', DEV_D, `select public.shuttle_driver_mark_read(array[$1::uuid]) n`, [ride.id])).n === 1, 'l’autista apre il viaggio: corsa letta');
+ok((await one('authenticated', DEV_D, `select public.shuttle_driver_mark_read(array[$1::uuid]) n`, [ride.id])).n === 0, 'letta una volta sola');
+const seenRide = (await one('anon', null, `select public.shuttle_guest_rides($1::uuid) j`, [login.token])).j[0];
+ok(seenRide.read_at && seenRide.status === 'richiesta', 'l’ospite vede l’ora di lettura, la corsa resta da confermare');
+ok((await db.query(`select count(*)::int c from public.shuttle_ride_events where ride_id = $1 and kind = 'letta' and actor = 'autista'`, [ride.id])).rows[0].c === 1, 'nel registro: vista dall’autista');
+await expectError(as('authenticated', STRANGER, `select public.shuttle_driver_mark_read(array[$1::uuid])`, [ride.id]), 'non_autorizzato', 'senza PIN non si segna nulla');
 await expectError(as('authenticated', DEV_D, `select * from public.shuttle_driver_done($1::uuid)`, [ride.id]), 'stato_non_valido', '«Fatto» richiede prima la conferma di lettura');
 let r = await one('authenticated', DEV_D, `select * from public.shuttle_driver_message($1::uuid, 'sette_minuti')`, [ride.id]);
 ok(r.status === 'confermata' && r.read_at, 'messaggio «7 minuti» = conferma di lettura');
@@ -136,7 +145,7 @@ ok(r.status === 'no_show' && r.charge_decision === 'da_valutare', 'no-show dopo 
 await expectError(as('authenticated', DEV_D, `select * from public.shuttle_set_charge($1::uuid, 'addebitare')`, [ride.id]), 'non_autorizzato', 'l’autista non decide l’addebito');
 ok((await one('authenticated', DEV_R, `select * from public.shuttle_set_charge($1::uuid, 'addebitare')`, [ride.id])).charge_decision === 'addebitare', 'reception decide l’addebito');
 const evs = (await as('authenticated', DEV_R, `select kind, actor from public.shuttle_ride_events where ride_id = $1 order by id`, [ride.id])).rows;
-ok(evs.map((e) => `${e.kind}:${e.actor}`).join(',') === 'creata:ospite,messaggio:autista,messaggio:autista,messaggio:autista,no_show:autista,addebito:reception', 'registro eventi completo');
+ok(evs.map((e) => `${e.kind}:${e.actor}`).join(',') === 'creata:ospite,letta:autista,messaggio:autista,messaggio:autista,messaggio:autista,no_show:autista,addebito:reception', 'registro eventi completo');
 
 // --- L'ospite cancella una corsa già confermata: resta nel registro come cancellata dall'ospite
 const rc = (await one('anon', null, `select public.shuttle_guest_create_ride($1::uuid, $2::date, '10:30', 'andata', 'monte-pana', 2, null, true) j`, [login.token, tomorrow])).j;
