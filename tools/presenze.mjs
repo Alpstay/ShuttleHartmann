@@ -245,9 +245,15 @@ function nameWords(guests, contacts) {
   return words;
 }
 function clearText(feed) {
-  const copy = JSON.parse(JSON.stringify(feed));
-  for (const d of Object.values(copy.days)) d.enc = { ...d.enc, ct: "", salt: "", iv: "" };
-  return JSON.stringify(copy).toLowerCase();
+  const parts = [feed.generated, feed.data_as_of ?? ""];
+  for (const [date, day] of Object.entries(feed.days)) {
+    parts.push(date);
+    const { enc, ...counts } = day;
+    Object.values(counts).forEach((v) => parts.push(String(v)));
+    const { ct: _ct, salt: _salt, iv: _iv, ...meta } = enc;
+    Object.values(meta).forEach((v) => parts.push(String(v)));
+  }
+  return parts.join(" ").toLowerCase();
 }
 async function build(args) {
   const password = args[0];

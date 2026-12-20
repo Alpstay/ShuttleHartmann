@@ -84,11 +84,21 @@ function nameWords(guests: ScatolaGuestRow[], contacts: ScatolaContactRow[]): Se
   return words;
 }
 
-/** Testo pubblico senza i blocchi cifrati: lì non deve comparire nessun nome. */
+/**
+ * Testo pubblico che cambia da un giorno all'altro, senza i blocchi cifrati: lì non deve comparire nessun nome.
+ * Restano fuori i campi fissi (app, hotel, fonte) e i nomi dei campi: sono sempre uguali e non vengono dagli ospiti,
+ * quindi un ospite o un'agenzia che si chiama come l'hotel non deve bloccare la pubblicazione.
+ */
 function clearText(feed: PresenzeFeed): string {
-  const copy = JSON.parse(JSON.stringify(feed)) as PresenzeFeed;
-  for (const d of Object.values(copy.days)) d.enc = { ...d.enc, ct: '', salt: '', iv: '' };
-  return JSON.stringify(copy).toLowerCase();
+  const parts: string[] = [feed.generated, feed.data_as_of ?? ''];
+  for (const [date, day] of Object.entries(feed.days)) {
+    parts.push(date);
+    const { enc, ...counts } = day as FeedDay;
+    Object.values(counts).forEach((v) => parts.push(String(v)));
+    const { ct: _ct, salt: _salt, iv: _iv, ...meta } = enc;
+    Object.values(meta).forEach((v) => parts.push(String(v)));
+  }
+  return parts.join(' ').toLowerCase();
 }
 
 async function build(args: string[]) {
