@@ -160,15 +160,22 @@ const guestRide = (time, dir, dest, persons) =>
   as('anon', null, `select public.shuttle_guest_create_ride($1::uuid, $2::date, $3::time, $4, $5, $6, null, true) j`, [login.token, tomorrow, time, dir, dest, persons]);
 ok((await guestRide('16:00', 'ritorno', 'seceda', 2)).rows[0].j.status === 'richiesta', 'ritorno da Seceda alle 16:00');
 await expectError(guestRide('16:00', 'ritorno', 'monte-pana', 2), 'non_valida:orario_occupato', 'stessa ora da un altro impianto: rifiutata');
-await expectError(guestRide('16:10', 'ritorno', 'seceda', 2), 'non_valida:orario_occupato', 'stesso impianto 10 minuti dopo: rifiutata (si viaggia insieme alle 16:00)');
+const login107 = (await one('anon', null, `select public.shuttle_guest_login('107') j`)).j;
+const otherRide = (time, dir, dest, persons) =>
+  as('anon', null, `select public.shuttle_guest_create_ride($1::uuid, $2::date, $3::time, $4, $5, $6, null, true) j`, [login107.token, tomorrow, time, dir, dest, persons]);
+await expectError(otherRide('16:10', 'ritorno', 'seceda', 2), 'non_valida:orario_occupato', 'stesso impianto 10 minuti dopo: rifiutata (si viaggia insieme alle 16:00)');
+// Doppie prenotazioni (21/12/2026): la stessa camera non prenota due volte lo stesso viaggio.
+await expectError(guestRide('16:00', 'ritorno', 'seceda', 2), 'non_valida:gia_prenotata', 'stessa camera, stesso viaggio: doppione rifiutato');
+await expectError(guestRide('16:15', 'ritorno', 'seceda', 2), 'non_valida:gia_prenotata', 'stessa camera, stesso impianto 15 minuti dopo: doppione rifiutato');
+await expectError(as('authenticated', DEV_R, `select * from public.shuttle_reception_create_ride('105', null, null, $1::date, '16:00', 'ritorno', 'seceda', 2, null)`, [tomorrow]), 'non_valida:Doppia prenotazione', 'doppione rifiutato anche alla reception');
 await expectError(guestRide('15:50', 'andata', 'alpe-di-siusi', 2), 'non_valida:orario_occupato', 'andata dall’hotel 10 minuti prima: rifiutata');
 // Ritorno già prenotato: altre persone sullo stesso viaggio le aggiunge solo la reception, al massimo 8 in tutto.
-await expectError(guestRide('16:00', 'ritorno', 'seceda', 3), 'non_valida:orario_occupato', 'ritorno già prenotato: l’ospite non si aggiunge (solo la reception)');
-const recJoin = (persons) => one('authenticated', DEV_R, `select * from public.shuttle_reception_create_ride('107', null, null, $1::date, '16:00', 'ritorno', 'seceda', $2, null)`, [tomorrow, persons]);
-ok((await recJoin(3)).status === 'richiesta', 'la reception aggiunge persone allo stesso ritorno');
-await expectError(recJoin(4), 'non_valida:Viaggio pieno', 'stesso viaggio oltre gli 8 posti: rifiutato anche alla reception');
-ok((await recJoin(3)).status === 'richiesta', 'la reception arriva a 8 persone sullo stesso ritorno');
-await expectError(recJoin(1), 'non_valida:Viaggio pieno', 'nona persona sul ritorno: rifiutata');
+await expectError(otherRide('16:00', 'ritorno', 'seceda', 3), 'non_valida:orario_occupato', 'ritorno già prenotato: l’ospite non si aggiunge (solo la reception)');
+const recJoin = (room, persons) => one('authenticated', DEV_R, `select * from public.shuttle_reception_create_ride($3, null, null, $1::date, '16:00', 'ritorno', 'seceda', $2, null)`, [tomorrow, persons, room]);
+ok((await recJoin('107', 3)).status === 'richiesta', 'la reception aggiunge persone allo stesso ritorno');
+await expectError(recJoin('109', 4), 'non_valida:Viaggio pieno', 'stesso viaggio oltre gli 8 posti: rifiutato anche alla reception');
+ok((await recJoin('109', 3)).status === 'richiesta', 'la reception arriva a 8 persone sullo stesso ritorno');
+await expectError(recJoin('110', 1), 'non_valida:Viaggio pieno', 'nona persona sul ritorno: rifiutata');
 ok((await guestRide('16:20', 'ritorno', 'monte-pana', 2)).rows[0].j.status === 'richiesta', 'altro impianto a 20 minuti di distanza: ammessa');
 // All'andata (dall'hotel) l'ospite si aggiunge a un viaggio già previsto solo verso lo stesso impianto (07/12/2026).
 ok((await one('authenticated', DEV_R, `select * from public.shuttle_reception_create_ride('108', null, null, $1::date, '14:30', 'andata', 'seceda', 2, null)`, [tomorrow])).status === 'richiesta', 'andata della reception alle 14:30');

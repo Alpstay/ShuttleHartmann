@@ -894,6 +894,24 @@ begin
 end
 $$;
 
+-- Doppie prenotazioni (dal 21/12/2026): la stessa camera non può avere due corse aperte nello stesso giorno,
+-- nella stessa direzione e verso lo stesso impianto a meno di DUPLICATE_RIDE_MINUTES (30) di distanza
+-- (rules.ts). Impianti diversi restano possibili (la famiglia che si divide). Restituisce l'orario della
+-- corsa già presente, oppure null.
+drop function if exists public.shuttle_duplicate_ride(text, date, time, text);
+create or replace function public.shuttle_duplicate_ride(p_room text, p_date date, p_time time, p_direction text, p_destination text)
+returns time
+language sql stable
+set search_path = public, pg_temp
+as $$
+  select r.ride_time from public.shuttle_rides r
+   where r.room = trim(p_room) and r.service_date = p_date and r.direction = p_direction
+     and r.destination_id = p_destination and r.status in ('richiesta', 'confermata', 'sul_posto')
+     and abs(extract(epoch from (r.ride_time - p_time))) < 30 * 60
+   order by abs(extract(epoch from (r.ride_time - p_time)))
+   limit 1
+$$;
+
 create or replace function public.shuttle_reception_create_ride(
   p_room text, p_stay_id uuid, p_reservation_id text,
   p_date date, p_time time, p_direction text, p_destination text, p_persons int, p_note text
@@ -905,6 +923,7 @@ as $$
 declare
   probs text[];
   r     public.shuttle_rides;
+  dup   time;
 begin
   perform public.shuttle_require_staff(array['reception']);
   if coalesce(trim(p_room), '') = '' or p_direction not in ('andata', 'ritorno') then
@@ -917,6 +936,11 @@ begin
   -- La reception può aggiungere persone a un viaggio già previsto (anche a un ritorno) e può inserire una
   -- corsa vicina a un altro viaggio (per esempio con un taxi), ma nello stesso viaggio mai più di 8 posti.
   perform pg_advisory_xact_lock(hashtext('shuttle_trip_' || p_date::text));
+  dup := public.shuttle_duplicate_ride(p_room, p_date, p_time, p_direction, p_destination);
+  if dup is not null then
+    raise exception 'non_valida:Doppia prenotazione: la camera % ha già una corsa di % per % alle %. Per cambiare le persone annulla quella e inseriscila di nuovo.',
+      trim(p_room), p_direction, public.shuttle_destination_name(p_destination), to_char(dup, 'HH24:MI') using errcode = 'P0001';
+  end if;
   if public.shuttle_trip_problem(p_date, p_time, p_direction, p_destination, p_persons, 'reception') = 'posti_esauriti' then
     raise exception 'non_valida:Viaggio pieno. Con queste persone si superano i posti del mezzo (al massimo %).',
       (select least(seats, 8) from public.shuttle_settings where id = 1) using errcode = 'P0001';
@@ -1271,6 +1295,10 @@ begin
   end if;
   -- Un ospite alla volta per giorno: due prenotazioni contemporanee non possono superare il controllo insieme.
   perform pg_advisory_xact_lock(hashtext('shuttle_trip_' || p_date::text));
+  -- La stessa camera non prenota due volte lo stesso viaggio (doppio tocco, due telefoni, o dopo aver chiuso l'app).
+  if public.shuttle_duplicate_ride(st.room, p_date, p_time, p_direction, p_destination) is not null then
+    raise exception 'non_valida:gia_prenotata' using errcode = 'P0001';
+  end if;
   trip := public.shuttle_trip_problem(p_date, p_time, p_direction, p_destination, p_persons, 'ospite');
   if trip is not null then
     raise exception 'non_valida:%', trip using errcode = 'P0001';

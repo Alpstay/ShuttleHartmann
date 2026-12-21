@@ -77,10 +77,15 @@ export type RideInputProblem =
   | 'orario_occupato'
   | 'posti_esauriti'
   // Dal server: troppe corse aperte della stessa camera nello stesso giorno.
-  | 'troppe_corse';
+  | 'troppe_corse'
+  // Dal server: la stessa camera ha già una corsa aperta per lo stesso impianto e direzione a meno di 30 minuti.
+  | 'gia_prenotata';
 
 /** Corse aperte che un ospite può avere per lo stesso giorno (andata e ritorno due volte). Rispecchiato in schema.sql. */
 export const MAX_GUEST_OPEN_RIDES_PER_DAY = 4;
+
+/** Due corse della stessa camera, stesso giorno, direzione e impianto, più vicine di così sono un doppione. Rispecchiato in schema.sql. */
+export const DUPLICATE_RIDE_MINUTES = 30;
 
 export interface ValidationContext {
   settings: ShuttleSettings;
@@ -591,6 +596,7 @@ export const PROBLEM_LABEL_IT: Record<RideInputProblem, string> = {
   orario_occupato: 'A quell’ora il mezzo è già impegnato in un altro viaggio.',
   posti_esauriti: 'Il viaggio a quell’ora è già pieno.',
   troppe_corse: `Questa camera ha già ${MAX_GUEST_OPEN_RIDES_PER_DAY} corse aperte in quel giorno.`,
+  gia_prenotata: 'Doppia prenotazione: questa camera ha già una corsa simile in quel giorno.',
 };
 
 /** Riga CSV della giornata per la reception (separatore «;» per Excel in italiano). */
