@@ -250,7 +250,10 @@ export function createSupabaseBackend(url: string, anonKey: string): ShuttleBack
     },
   };
 
-  /** Abbonamento realtime con ricarica completa a ogni modifica + controllo periodico di sicurezza. */
+  /**
+   * Abbonamento realtime con ricarica completa a ogni modifica + controllo di sicurezza ogni 2 minuti,
+   * solo a pagina visibile (batteria e richieste): in background si ricarica al ritorno in primo piano.
+   */
   function watch<T>(table: string, filter: string | undefined, load: () => Promise<T>, onChange: (v: T) => void, onError?: (e: Error) => void) {
     let alive = true;
     let pending = false;
@@ -272,7 +275,7 @@ export function createSupabaseBackend(url: string, anonKey: string): ShuttleBack
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') void refresh();
       });
-    const timer = window.setInterval(refresh, 30000);
+    const timer = window.setInterval(() => document.visibilityState === 'visible' && void refresh(), 120000);
     const onVisible = () => document.visibilityState === 'visible' && void refresh();
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('online', onVisible);
@@ -443,5 +446,5 @@ export function createSupabaseBackend(url: string, anonKey: string): ShuttleBack
       rideFromRow(await rpc<RideRow>(client, 'shuttle_guest_cancel_ride', { p_token: token, p_ride: rideId })),
   };
 
-  return { auth, staff, guest, guestPollMs: 10000 };
+  return { auth, staff, guest, guestPollMs: 20000 };
 }

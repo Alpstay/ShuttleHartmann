@@ -35,7 +35,8 @@ export function useNow(everyMs = 1000): number {
   const { clock } = useApp();
   const [now, setNow] = useState(() => clock.now());
   useEffect(() => {
-    const id = window.setInterval(() => setNow(clock.now()), everyMs);
+    // A pagina nascosta l'orologio si ferma (niente ridisegni in background); al ritorno riparte entro un giro.
+    const id = window.setInterval(() => document.visibilityState === 'visible' && setNow(clock.now()), everyMs);
     const sub = (clock as Clock & { subscribe?: (l: () => void) => () => void }).subscribe?.(() => setNow(clock.now()));
     return () => {
       window.clearInterval(id);

@@ -19,7 +19,7 @@ import { addDays, romeDate } from '../domain/time';
 import type { DriverMessageKind, Ride, RideStatus, ShuttleSettings } from '../domain/types';
 import { PresenceError, type PresenceErrorCode } from '../presence/presence';
 import { destinationColor, hasMeetingPoint, mapHref } from '../ui/destinations';
-import { Countdown, chime, cx, unlockSound, useApp, useNow, useToast, useWakeLock } from '../ui/kit';
+import { Countdown, chime, cx, unlockSound, useApp, useNow, useToast } from '../ui/kit';
 import { AlpstayLogo } from '../ui/Logo';
 
 interface Alert {
@@ -114,7 +114,7 @@ export function DriverView({ onSignOut }: { onSignOut?: () => void }) {
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [showTomorrow, setShowTomorrow] = useState(false);
   const [toast, showToast] = useToast();
-  const screenOn = useWakeLock(started); // schermo sempre acceso durante il turno
+  // Dal 22/12/2026 lo schermo non resta più acceso per forza (batteria): con il telefono in tasca avvisa Pushover.
   const soundOn = useRef(false);
 
   // Nomi degli ospiti dalle presenze (oggi e domani), riletti ogni 5 minuti come in reception.
@@ -156,11 +156,11 @@ export function DriverView({ onSignOut }: { onSignOut?: () => void }) {
   const nameRef = useRef(nameOf);
   nameRef.current = nameOf;
 
-  // Regole del servizio (attesa, tempo tra viaggi…) ricaricate ogni minuto: le modifiche della reception arrivano da sole.
+  // Regole del servizio (attesa, tempo tra viaggi…) ricaricate ogni 5 minuti a pagina visibile: cambiano di rado.
   useEffect(() => {
     const load = () => staff.getSettings().then(setSettings, (e: Error) => showToast(e.message, 'bad'));
     void load();
-    const id = window.setInterval(() => void load(), 60000);
+    const id = window.setInterval(() => document.visibilityState === 'visible' && void load(), 5 * 60000);
     return () => window.clearInterval(id);
   }, [staff, showToast]);
 
@@ -349,12 +349,6 @@ export function DriverView({ onSignOut }: { onSignOut?: () => void }) {
 
       {toast}
 
-      {/* Lo schermo non resta acceso da solo (telefono o browser non lo consentono): a schermo spento niente avvisi. */}
-      {screenOn ? null : (
-        <p className="mx-4 mt-3 rounded-2xl bg-[var(--d-warn)] px-3.5 py-2.5 text-sm font-black text-[var(--d-ink)]" role="status">
-          Lo schermo può spegnersi da solo: tienilo acceso. A schermo spento gli avvisi non suonano.
-        </p>
-      )}
 
       {alerts.length ? (
         <div className="flex flex-col gap-2 px-4 pt-3" aria-live="assertive">

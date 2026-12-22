@@ -39,7 +39,7 @@ export function StaffGate({ area, title }: { area?: StaffRole; title?: string })
   // Ricontrollo periodico: se la reception cambia il PIN o scollega il dispositivo, si torna al tastierino.
   useEffect(() => {
     void check();
-    const id = window.setInterval(() => void check(), backend.guestPollMs < 5000 ? 2000 : 60000);
+    const id = window.setInterval(() => void check(), backend.guestPollMs < 5000 ? 2000 : 5 * 60000);
     const onVis = () => document.visibilityState === 'visible' && void check();
     document.addEventListener('visibilitychange', onVis);
     return () => {
