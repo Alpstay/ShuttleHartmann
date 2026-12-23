@@ -1,1 +1,1 @@
-2026-12-20 14:51 non pubblicato · passo 4 · tools/presenze.mjs: ERRORE: 1 parole-nome comparirebbero in chiaro: non pubblicare
+2026-12-23 14:52 non pubblicato · passo 3 · curated_reservation_contacts rifiuta ogni query (Invalid input: correct the named field and use the allowed value or bound.)
