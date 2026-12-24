@@ -1,1 +1,1 @@
-2026-12-24 06:52 non pubblicato · passo 3 · curated_reservation_contacts rifiuta ogni query anche con il solo filtro struttura (Invalid input: correct the named field and use the allowed value or bound.)
+2026-12-24 11:53 non pubblicato · passo 3 · query intestatari (curated_reservation_contacts) rifiutata da La Scatola: Invalid input: correct the named field and use the allowed value or bound.
