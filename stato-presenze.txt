@@ -1,1 +1,1 @@
-2026-12-25 06:53 non pubblicato · passo 3 · La Scatola rifiuta la lettura righe di curated_reservation_contacts (Invalid input: correct the named field and use the allowed value or bound); senza intestatari 7/8 e 8/10 camere con nome
+2026-12-27 06:52 non pubblicato · passo 3 · query_curated_view su curated_reservation_contacts rifiutata da La Scatola (Invalid input: correct the named field and use the allowed value or bound), anche senza filtri
